@@ -7,9 +7,9 @@ import java.util.List;
 
 public interface UserOutboxRepository extends JpaRepository<UserOutboxEntity, Long> {
     @Query(value = """
-        SELECT * FROM user_service.outbox 
+        SELECT * FROM outbox 
         WHERE is_processed = 0 
-        ORDER BY created_at ASC 
+        ORDER BY id ASC 
         LIMIT 100 
         FOR UPDATE SKIP LOCKED
         """, nativeQuery = true)

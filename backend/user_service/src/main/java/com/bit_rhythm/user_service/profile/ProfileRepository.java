@@ -42,11 +42,12 @@ public interface ProfileRepository extends JpaRepository<UserProfile, Long> {
     // [S2] admin listing
     @Query("SELECT p FROM UserProfile p " +
             "WHERE :status = null OR p.status = :status " +
+            "AND p.isDeleted = 0 " +
             "ORDER BY p.userId ASC")
     Page<UserProfile> findByStatus(@Param("status") ProfileStatus status, Pageable pageable);
 
     @Query("SELECT p FROM UserProfile p " +
-            "WHERE p.displayName LIKE :prefix% " +
+            "WHERE p.displayName LIKE CONCAT(:prefix, '%') ESCAPE '!' " +
             "AND p.status = :status " +
             "AND p.userId > :cursor " +
             "AND p.isDeleted = :isDeleted " +

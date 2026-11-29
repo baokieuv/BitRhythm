@@ -102,7 +102,7 @@ public class UserEventPublisher {
     public void publishUserBlockedEvent(Long blockerUserId, Long blockedUserId, boolean isBlocked) {
 
         BlockEvent event = new BlockEvent(
-                "user_blocked:" + Instant.now().toEpochMilli() + ":" + blockedUserId,
+                "user_blocked:" + Instant.now().toEpochMilli() + ":" + blockedUserId + ":" + blockerUserId,
                 NotificationEventType.USER_BLOCKED.name(),
                 EVENT_VERSION,
                 blockerUserId,

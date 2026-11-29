@@ -5,6 +5,7 @@ import com.bit_rhythm.user_service.artist.dto.request.ReviewRequest;
 import com.bit_rhythm.user_service.artist.dto.response.VerificationResponse;
 import com.bit_rhythm.user_service.common.exception.UserErrorCode;
 import com.bit_rhythm.user_service.common.exception.UserException;
+import com.bit_rhythm.user_service.config.UserProperties;
 import com.bit_rhythm.user_service.event.UserEventPublisher;
 import com.bit_rhythm.user_service.profile.ProfileRepository;
 import com.bit_rhythm.user_service.profile.UserProfile;
@@ -27,6 +28,7 @@ public class ArtistVerificationService {
     private final UserEventPublisher eventPublisher;
     private final AuthClient authClient;
     private final TransactionTemplate transactionTemplate;
+    private final UserProperties properties;
 
     /** Submit a new verification request for the user. */
     public VerificationResponse submit(Long userId, String message) {
@@ -63,8 +65,11 @@ public class ArtistVerificationService {
 
     /** Get all pending verification requests. */
     public List<VerificationResponse> pending(int size) {
+
+        int safeSize = Math.clamp(size, 1, properties.pagination().maxPageSize());
+
         List<ArtistVerificationRequest> request = verificationRepository
-                .findByStatusOrderByIdAsc(VerificationStatus.PENDING, Pageable.ofSize(size));
+                .findByStatusOrderByIdAsc(VerificationStatus.PENDING, Pageable.ofSize(safeSize));
 
         return request.stream().map(VerificationResponse::from).toList();
     }
@@ -95,9 +100,9 @@ public class ArtistVerificationService {
             profile.setVerified(true);
             profileRepository.save(profile);
 
-            authClient.grantRoles(profile.getUserId(), List.of("ARTIST"));
-
             eventPublisher.publishArtistVerificationResult(profile, verificationRequest.getStatus().name(), verificationRequest.getReviewNote());
+
+            authClient.grantRoles(profile.getUserId(), List.of("ARTIST"));
         });
 
         return VerificationResponse.from(verificationRequest);
@@ -112,12 +117,16 @@ public class ArtistVerificationService {
         UserProfile profile = profileRepository.findByUserIdAndIsDeleted(verificationRequest.getUserId(), CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                 .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
 
-        verificationRequest.setStatus(VerificationStatus.REJECTED);
-        verificationRequest.setReviewedBy(adminId);
-        verificationRequest.setReviewedAt(Instant.now());
-        verificationRequest.setReviewNote(request.note());
+        if (verificationRequest.getStatus() != VerificationStatus.PENDING) {
+            throw new UserException(UserErrorCode.VERIFICATION_NOT_PENDING);
+        }
 
         transactionTemplate.executeWithoutResult(status -> {
+            verificationRequest.setStatus(VerificationStatus.REJECTED);
+            verificationRequest.setReviewedBy(adminId);
+            verificationRequest.setReviewedAt(Instant.now());
+            verificationRequest.setReviewNote(request.note());
+
             verificationRepository.save(verificationRequest);
 
             eventPublisher.publishArtistVerificationResult(profile, verificationRequest.getStatus().name(), verificationRequest.getReviewNote());
