@@ -56,9 +56,11 @@ public class OutboxPollingWorker {
                                 .get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
                         break;
                     case null:
-                        break;
-                    default:
+//                        break;
+                    default: {
                         log.error("Unknown aggregate type: {}", event.getAggregateType());
+                        throw new RuntimeException("Unknown aggregate type: " + event.getAggregateType());
+                    }
                 }
 
                 // Mark the event as processed

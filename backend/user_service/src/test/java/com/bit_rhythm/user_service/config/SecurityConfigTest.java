@@ -99,13 +99,13 @@ class SecurityConfigTest {
     @Test
     void emptyLists_giveNoAuthorities() {
         Set<String> a = authorities(jwt().claim("roles", List.of()).claim("permissions", List.of()).claim("scopes", List.of()).build());
-        assertThat(a).isEmpty();
+        assertThat(a).containsExactly("FACTOR_BEARER");
     }
 
     @Test
     void realisticUserToken() {
         Set<String> a = authorities(jwt().claim("token_type", "access").claim("roles", List.of("USER", "ARTIST")).build());
-        assertThat(a).containsExactlyInAnyOrder("TOKEN_ACCESS", "ROLE_USER", "ROLE_ARTIST");
+        assertThat(a).containsExactlyInAnyOrder("TOKEN_ACCESS", "ROLE_USER", "ROLE_ARTIST", "FACTOR_BEARER");
     }
 
     @Test

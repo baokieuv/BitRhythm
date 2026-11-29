@@ -86,6 +86,7 @@ class BlockServiceTest {
 
         @Test
         void alreadyBlocked_isIdempotent_noInsertNoEvent() {
+            targetExists(1);
             targetExists(2);
             when(blockRepository.existsByBlockerIdAndBlockedId(1L, 2L)).thenReturn(true);
 
@@ -97,6 +98,7 @@ class BlockServiceTest {
 
         @Test
         void happyPath_noFollows_insertsBlock_andPublishesEvent() {
+            targetExists(1);
             targetExists(2);
             when(followRepository.deletePair(anyLong(), anyLong())).thenReturn(0);
 
@@ -113,6 +115,7 @@ class BlockServiceTest {
 
         @Test
         void blockerFollowedTarget_followRemoved_andOnlyThoseCountersCorrected() {
+            targetExists(1);
             targetExists(2);
             when(followRepository.deletePair(1L, 2L)).thenReturn(1);
             when(followRepository.deletePair(2L, 1L)).thenReturn(0);
@@ -127,6 +130,7 @@ class BlockServiceTest {
 
         @Test
         void targetFollowedBlocker_reverseFollowRemoved_andCountersCorrected() {
+            targetExists(1);
             targetExists(2);
             when(followRepository.deletePair(1L, 2L)).thenReturn(0);
             when(followRepository.deletePair(2L, 1L)).thenReturn(1);
@@ -141,6 +145,7 @@ class BlockServiceTest {
 
         @Test
         void mutualFollow_bothDirectionsRemoved_fourCounterUpdates() {
+            targetExists(1);
             targetExists(2);
             when(followRepository.deletePair(anyLong(), anyLong())).thenReturn(1);
 
@@ -154,6 +159,7 @@ class BlockServiceTest {
 
         @Test
         void insertHappensBeforeFollowRemovalAndEvent() {
+            targetExists(1);
             targetExists(2);
             when(followRepository.deletePair(anyLong(), anyLong())).thenReturn(1);
 
@@ -169,6 +175,7 @@ class BlockServiceTest {
         @Test
         void raceOnTheUniqueKey_isSwallowed_noFollowRemovalNoEvent() {
             targetExists(2);
+            targetExists(1);
             when(blockRepository.saveAndFlush(any(UserBlock.class))).thenThrow(new DataIntegrityViolationException("uk_block"));
 
             service.block(1L, 2L);   // must not throw
@@ -179,6 +186,7 @@ class BlockServiceTest {
 
         @Test
         void eventFailure_rollsBackAndPropagates() {
+            targetExists(1);
             targetExists(2);
             org.mockito.Mockito.doThrow(new IllegalStateException("outbox down"))
                     .when(eventPublisher).publishUserBlockedEvent(anyLong(), anyLong(), anyBoolean());
@@ -191,6 +199,9 @@ class BlockServiceTest {
         void blockingAHiddenUserIsAllowed() {
             when(profileRepository.findByUserIdAndIsDeleted(2L, NOT_DELETED))
                     .thenReturn(Optional.of(profile(2, com.bit_rhythm.user_service.profile.ProfileStatus.HIDDEN)));
+
+            when(profileRepository.findByUserIdAndIsDeleted(1L, NOT_DELETED))
+                    .thenReturn(Optional.of(profile(1, com.bit_rhythm.user_service.profile.ProfileStatus.HIDDEN)));
 
             service.block(1L, 2L);
 

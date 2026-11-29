@@ -9,7 +9,7 @@ public record UserSummary(Long userId, String displayName, String email, String 
         return new UserSummary(
                 profile.getUserId(),
                 profile.getDisplayName(),
-                null,
+                profile.getEmail(),
                 avatarUrl,
                 profile.isVerified()
         );

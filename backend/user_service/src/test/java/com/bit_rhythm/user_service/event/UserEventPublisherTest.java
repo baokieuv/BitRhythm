@@ -164,7 +164,7 @@ class UserEventPublisherTest {
                 .contains("\"blockedId\":2")
                 .contains("\"eventType\":\"USER_BLOCKED\"")
                 .contains("\"correlationId\":\"corr-123\"");
-        assertThat(row.getPayload()).containsPattern("\"eventId\":\"user_blocked:\\d+:2\"");
+        assertThat(row.getPayload()).containsPattern("\"eventId\":\"user_blocked:\\d+:2:1\"");
     }
 
     @Test

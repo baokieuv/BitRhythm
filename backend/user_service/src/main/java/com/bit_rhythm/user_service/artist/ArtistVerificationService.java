@@ -17,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -66,7 +67,7 @@ public class ArtistVerificationService {
     /** Get all pending verification requests. */
     public List<VerificationResponse> pending(int size) {
 
-        int safeSize = Math.clamp(size, 1, properties.pagination().maxPageSize());
+        int safeSize = getSafeSize(size);
 
         List<ArtistVerificationRequest> request = verificationRepository
                 .findByStatusOrderByIdAsc(VerificationStatus.PENDING, Pageable.ofSize(safeSize));
@@ -92,17 +93,15 @@ public class ArtistVerificationService {
             verificationRequest.setStatus(VerificationStatus.APPROVED);
             verificationRequest.setReviewedBy(adminId);
             verificationRequest.setReviewedAt(Instant.now());
-            verificationRequest.setReviewNote(request.note());
+            verificationRequest.setReviewNote(request == null ? null : request.note());
             verificationRepository.save(verificationRequest);
 
             UserProfile profile = profileRepository.findByUserIdAndIsDeleted(verificationRequest.getUserId(), CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                     .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
             profile.setVerified(true);
             profileRepository.save(profile);
-
-            eventPublisher.publishArtistVerificationResult(profile, verificationRequest.getStatus().name(), verificationRequest.getReviewNote());
-
             authClient.grantRoles(profile.getUserId(), List.of("ARTIST"));
+            eventPublisher.publishArtistVerificationResult(profile, verificationRequest.getStatus().name(), verificationRequest.getReviewNote());
         });
 
         return VerificationResponse.from(verificationRequest);
@@ -125,7 +124,7 @@ public class ArtistVerificationService {
             verificationRequest.setStatus(VerificationStatus.REJECTED);
             verificationRequest.setReviewedBy(adminId);
             verificationRequest.setReviewedAt(Instant.now());
-            verificationRequest.setReviewNote(request.note());
+            verificationRequest.setReviewNote(request == null ? null : request.note());
 
             verificationRepository.save(verificationRequest);
 
@@ -133,5 +132,18 @@ public class ArtistVerificationService {
         });
 
         return VerificationResponse.from(verificationRequest);
+    }
+
+    private int getSafeSize(int size) {
+
+        int defaultMaxSize = 100; // fallback if config is missing
+        int configuredMax = Optional.ofNullable(properties)
+                .map(UserProperties::pagination)
+                .map(UserProperties.Pagination::maxPageSize)
+                .orElse(defaultMaxSize);
+
+        int maxSize = Math.max(1, configuredMax);
+
+        return Math.clamp(size, 1, maxSize);
     }
 }

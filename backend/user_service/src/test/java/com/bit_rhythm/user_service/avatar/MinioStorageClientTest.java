@@ -47,11 +47,8 @@ class MinioStorageClientTest {
     }
 
     private static ErrorResponseException errorWithCode(String code) {
-        ErrorResponseException e = mock(ErrorResponseException.class);
-        ErrorResponse er = mock(ErrorResponse.class);
-        when(er.code()).thenReturn(code);
-        when(e.errorResponse()).thenReturn(er);
-        return e;
+        ErrorResponse er = new ErrorResponse(code, "msg", "user-assets", "k", "res", "reqId", "hostId");
+        return new ErrorResponseException(er, null, null);
     }
 
     // ---------------------------------------------------------------- presignUpload
@@ -109,13 +106,15 @@ class MinioStorageClientTest {
     @ParameterizedTest
     @ValueSource(strings = {"NoSuchKey", "NoSuchObject", "NotFound"})
     void stat_notFoundCodes_returnEmpty(String code) throws Exception {
-        when(internalClient.statObject(any(StatObjectArgs.class))).thenThrow(errorWithCode(code));
+        ErrorResponseException ex = errorWithCode(code);
+        when(internalClient.statObject(any(StatObjectArgs.class))).thenThrow(ex);
         assertThat(client.stat("k")).isEmpty();
     }
 
     @Test
     void stat_otherServerError_isWrapped() throws Exception {
-        when(internalClient.statObject(any(StatObjectArgs.class))).thenThrow(errorWithCode("AccessDenied"));
+        ErrorResponseException ex = errorWithCode("AccessDenied");
+        when(internalClient.statObject(any(StatObjectArgs.class))).thenThrow(ex);
         assertThatThrownBy(() -> client.stat("k")).isInstanceOf(IllegalStateException.class).hasMessageContaining("k");
     }
 
