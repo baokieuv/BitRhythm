@@ -5,7 +5,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:mariadb://localhost:3306/auth_service}
     username: ${DB_USERNAME:auth_service}
-    password: ${DB_PASSWORD:}
+    password: ${DB_PASSWORD:123456}
     driver-class-name: org.mariadb.jdbc.Driver
     hikari:
       maximum-pool-size: ${DB_POOL_MAX:10}
@@ -28,7 +28,7 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-      password: ${REDIS_PASSWORD:}
+      password: ${REDIS_PASSWORD:123456s}
   cache:
     type: redis
     redis:
