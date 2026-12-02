@@ -12,7 +12,7 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<User, Long> {
     boolean existsByRolesContaining(Role role);
 
-    boolean existsByEmailIgnoreCase(String email);
+    boolean existsByEmailIgnoreCaseAndIsDeleted(String email, Integer isDeleted);
 
     Optional<User> findByUsernameIgnoreCase(String username);
 

@@ -12,17 +12,15 @@ import java.util.Set;
 
 public interface PermissionRepository extends JpaRepository<Permission, Long>
 {
-    Optional<Permission> findByIdAndIsDeleted(Long id, Integer isDeleted);
+    Optional<Permission> findByNameIgnoreCase(String name);
 
-    Optional<Permission> findByNameIgnoreCaseAndIsDeleted(String name, Integer isDeleted);
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 
-    boolean existsByNameIgnoreCaseAndIsDeleted(String name, Integer isDeleted);
+    boolean existsByNameIgnoreCase(String name);
 
-    boolean existsByNameIgnoreCaseAndIdNotAndIsDeleted(String name, Long id, Integer isDeleted);
+    List<Permission> findAllByIdIn(List<Long> ids);
 
-    List<Permission> findAllByIdInAndIsDeleted(List<Long> ids, Integer isDeleted);
-
-    Set<Permission> findAllByNameInIgnoreCaseAndIsDeleted(List<String> names, Integer isDeleted);
+    Set<Permission> findAllByNameInIgnoreCase(List<String> names);
 
     @Query("SELECT p FROM Permission p WHERE " +
             "(:name IS NULL OR LOWER(p.name) LIKE LOWER(CONCAT('%', :name, '%'))) AND " +

@@ -126,8 +126,7 @@ public class DefaultAdminInitializer {
     }
 
     private Permission findOrCreatePermission(String name, long priority) {
-        return permissionRepository.findByNameIgnoreCaseAndIsDeleted(
-                        name, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+        return permissionRepository.findByNameIgnoreCase(name)
                 .orElseGet(() -> {
                     Permission permission = permissionRepository.findAll().stream()
                             .filter(item -> name.equalsIgnoreCase(item.getName()))
@@ -142,8 +141,7 @@ public class DefaultAdminInitializer {
     }
 
     private Role findOrCreateRole(String name, String description, long priority, Set<Permission> permissions) {
-        Role role = roleRepository.findByNameIgnoreCaseAndIsDeleted(
-                name, CommonEnums.DeletedStatus.NOT_DELETED.getCode()).orElse(null);
+        Role role = roleRepository.findByNameIgnoreCase(name).orElse(null);
         if (role == null) {
             role = roleRepository.findAll().stream()
                     .filter(item -> name.equalsIgnoreCase(item.getName()))

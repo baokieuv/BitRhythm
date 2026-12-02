@@ -6,6 +6,7 @@ import com.bit_rhythm.auth_service.common.exception.AuthCode;
 import com.bit_rhythm.auth_service.rbac.Permission;
 import com.bit_rhythm.auth_service.rbac.PermissionRepository;
 import com.bit_rhythm.auth_service.token.dto.response.CreatedClient;
+import com.bit_rhythm.auth_service.token.dto.response.ServiceClientResponse;
 import com.bit_rhythm.core.exception.ApiException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -46,7 +48,7 @@ class ServiceClientServiceTest {
         Permission read = TestFixtures.permission(1L, "orders:read", 0);
         when(clientRepository.existsByClientIdAndIsDeleted("orders", TestFixtures.NOT_DELETED)).thenReturn(false);
         when(passwordEncoder.encode(anyString())).thenAnswer(i -> "hash:" + i.getArgument(0));
-        when(permissionRepository.findAllByNameInIgnoreCaseAndIsDeleted(List.of("orders:read"), TestFixtures.NOT_DELETED))
+        when(permissionRepository.findAllByNameInIgnoreCase(List.of("orders:read")))
                 .thenReturn(Set.of(read));
 
         CreatedClient created = service.register(request());
@@ -81,7 +83,7 @@ class ServiceClientServiceTest {
     void registerIgnoresUnknownScopesSilently() {
         when(clientRepository.existsByClientIdAndIsDeleted(anyString(), any())).thenReturn(false);
         when(passwordEncoder.encode(anyString())).thenReturn("h");
-        when(permissionRepository.findAllByNameInIgnoreCaseAndIsDeleted(any(), any())).thenReturn(Set.of());
+        when(permissionRepository.findAllByNameInIgnoreCase(any())).thenReturn(Set.of());
 
         service.register(request());
 
@@ -94,7 +96,7 @@ class ServiceClientServiceTest {
     void registerWithNoAudiencesStoresEmptyString() {
         when(clientRepository.existsByClientIdAndIsDeleted(anyString(), any())).thenReturn(false);
         when(passwordEncoder.encode(anyString())).thenReturn("h");
-        when(permissionRepository.findAllByNameInIgnoreCaseAndIsDeleted(any(), any())).thenReturn(Set.of());
+        when(permissionRepository.findAllByNameInIgnoreCase(any())).thenReturn(Set.of());
 
         service.register(new ServiceClientRegisterRequest("c", List.of(), List.of()));
 
@@ -107,7 +109,7 @@ class ServiceClientServiceTest {
     void generatedSecretsAreUnique() {
         when(clientRepository.existsByClientIdAndIsDeleted(anyString(), any())).thenReturn(false);
         when(passwordEncoder.encode(anyString())).thenReturn("h");
-        when(permissionRepository.findAllByNameInIgnoreCaseAndIsDeleted(any(), any())).thenReturn(Set.of());
+        when(permissionRepository.findAllByNameInIgnoreCase(any())).thenReturn(Set.of());
 
         assertNotEquals(service.register(request()).clientSecret(), service.register(request()).clientSecret());
     }
@@ -117,7 +119,7 @@ class ServiceClientServiceTest {
         ServiceClient c = TestFixtures.serviceClient("orders", "auth-service");
         when(clientRepository.findAllByIsDeleted(TestFixtures.NOT_DELETED)).thenReturn(List.of(c));
 
-        assertEquals(List.of(c), service.searchServiceClients());
+        assertEquals(Stream.of(c).map(ServiceClientResponse::from).toList(), service.searchServiceClients());
     }
 
     @Test

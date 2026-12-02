@@ -10,19 +10,17 @@ import java.util.List;
 import java.util.Optional;
 
 public interface RoleRepository extends JpaRepository<Role, Long> {
-    boolean existsByNameIgnoreCaseAndIdNotAndIsDeleted(String name, Long id, Integer isDeleted);
+    boolean existsByNameIgnoreCaseAndIdNot(String name, Long id);
 
-    boolean existsByNameIgnoreCaseAndIsDeleted(String name, Integer isDeleted);
+    boolean existsByNameIgnoreCase(String name);
 
-    Optional<Role> findByNameIgnoreCaseAndIsDeleted(String name, Integer isDeleted);
+    Optional<Role> findByNameIgnoreCase(String name);
 
-    List<Role> findAllByNameInIgnoreCaseAndIsDeleted(List<String> names, Integer isDeleted);
+    List<Role> findAllByNameInIgnoreCase(List<String> names);
 
-    Optional<Role> findByIdAndIsDeleted(Long id, Integer isDeleted);
+    boolean existsByPermissionsContaining(Permission permission);
 
-    boolean existsByPermissionsContainingAndIsDeleted(Permission permission, Integer isDeleted);
-
-    List<Role> findAllByIdInAndIsDeleted(List<Long> ids, Integer isDeleted);
+    List<Role> findAllByIdIn(List<Long> ids);
 
     @Query("SELECT r FROM Role r WHERE r.isDeleted = :status " +
             "AND (:name IS NULL OR LOWER(r.name) LIKE LOWER(CONCAT('%', :name, '%'))) " +

@@ -62,10 +62,10 @@ class DefaultAdminInitializerTest {
         initializer = new DefaultAdminInitializer(userRepository, roleRepository, permissionRepository,
                 passwordEncoder, eventPublisher, transactionTemplate, props);
 
-        when(permissionRepository.findByNameIgnoreCaseAndIsDeleted(anyString(), any())).thenReturn(Optional.empty());
+        when(permissionRepository.findByNameIgnoreCase(anyString())).thenReturn(Optional.empty());
         when(permissionRepository.findAll()).thenReturn(new ArrayList<>());
         when(permissionRepository.save(any(Permission.class))).thenAnswer(i -> i.getArgument(0));
-        when(roleRepository.findByNameIgnoreCaseAndIsDeleted(anyString(), any())).thenReturn(Optional.empty());
+        when(roleRepository.findByNameIgnoreCase(anyString())).thenReturn(Optional.empty());
         when(roleRepository.findAll()).thenReturn(new ArrayList<>());
         when(roleRepository.save(any(Role.class))).thenAnswer(i -> i.getArgument(0));
         when(passwordEncoder.encode("Sup3r-secret")).thenReturn("encoded");

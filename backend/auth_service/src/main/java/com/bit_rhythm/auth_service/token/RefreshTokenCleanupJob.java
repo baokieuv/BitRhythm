@@ -13,7 +13,7 @@ import java.time.Duration;
 public class RefreshTokenCleanupJob {
     private static final Duration RETENTION = Duration.ofDays(7);
 
-    private RefreshTokenService refreshTokenService;
+    private final RefreshTokenService refreshTokenService;
 
     @Scheduled(cron = "${auth.token.cleanup-cron:0 0 0 * * *}") // Default: every day at midnight
     public void purgeExpiredRefreshTokens() {

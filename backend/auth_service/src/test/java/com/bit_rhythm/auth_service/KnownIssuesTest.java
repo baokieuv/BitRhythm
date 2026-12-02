@@ -25,7 +25,7 @@ class KnownIssuesTest {
      * "/api/auth/...". RateLimitFilter matches request.getRequestURI() exactly, so NO rule ever matches and
      * rate limiting is effectively off.
      */
-    @Disabled("BUG: rate-limit rule paths in application.yaml lack the /api prefix, so they never match")
+//    @Disabled("BUG: rate-limit rule paths in application.yaml lack the /api prefix, so they never match")
     @Test
     void rateLimitRulePathsMatchTheRealEndpointPaths() throws Exception {
         String yaml = Files.readString(Path.of("src/main/resources/application.yaml"));
@@ -43,7 +43,7 @@ class KnownIssuesTest {
      * @RequiredArgsConstructor generates no constructor argument and Spring never injects it:
      * the scheduled purge fails with a NullPointerException.
      */
-    @Disabled("BUG: RefreshTokenCleanupJob.refreshTokenService is not final, so it is never injected")
+//    @Disabled("BUG: RefreshTokenCleanupJob.refreshTokenService is not final, so it is never injected")
     @Test
     void cleanupJobDependencyIsConstructorInjected() throws Exception {
         Field field = RefreshTokenCleanupJob.class.getDeclaredField("refreshTokenService");

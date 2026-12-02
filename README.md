@@ -178,12 +178,6 @@ current includes are:
 
 - `docker-compose.common.yml`
 - `docker-compose.auth.yml`
-
-The auth application block in `docker-compose.auth.yml` is currently
-commented out, so the entrypoint starts shared infrastructure and the auth
-database, but not the auth application container. Additional standalone
-Compose files exist for:
-
 - `docker-compose.user.yml`
 - `docker-compose.content.yml`
 - `docker-compose.notification.yml`

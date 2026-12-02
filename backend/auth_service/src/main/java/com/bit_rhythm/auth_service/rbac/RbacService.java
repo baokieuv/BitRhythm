@@ -27,7 +27,7 @@ public class RbacService {
 
     @Transactional
     public RoleResponse createRole(CreateRoleRequest request) {
-        if (roleRepository.existsByNameIgnoreCaseAndIsDeleted(request.name(), CommonEnums.DeletedStatus.NOT_DELETED.getCode())) {
+        if (roleRepository.existsByNameIgnoreCase(request.name())) {
             throw new ApiException(CoreErrorCode.RESOURCE_ALREADY_EXISTS);
         }
 
@@ -50,7 +50,7 @@ public class RbacService {
 
     @Transactional(readOnly = true)
     public RoleResponse getRoleById(Long roleId) {
-        Role role = roleRepository.findByIdAndIsDeleted(roleId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+        Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
 
         return new RoleResponse(role);
@@ -60,15 +60,18 @@ public class RbacService {
     public RoleResponse updateRole(Long actorId, Long roleId, UpdateRoleRequest request) {
         long actorPriority = actorPriority(actorId);
 
-        Role role = roleRepository.findByIdAndIsDeleted(roleId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+        Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
 
-        if (actorPriority < priorityOf(role.getPriority())) {   // sửa role cao hơn mình
+        if (actorPriority <= priorityOf(role.getPriority())) {   // sửa role cao hơn mình
             throw new ApiException(CoreErrorCode.FORBIDDEN_ACCESS);
         }
 
-        if (roleRepository.existsByNameIgnoreCaseAndIdNotAndIsDeleted(
-                request.name(), roleId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())) {
+        if (request.priority() != null && actorPriority <= request.priority()) {   // sửa role cao hơn mình
+            throw new ApiException(CoreErrorCode.FORBIDDEN_ACCESS);
+        }
+
+        if (roleRepository.existsByNameIgnoreCaseAndIdNot(request.name(), roleId)) {
             throw new ApiException(CoreErrorCode.RESOURCE_ALREADY_EXISTS);
         }
 
@@ -80,10 +83,10 @@ public class RbacService {
     public void deleteRole(Long actorId, Long roleId) {
         long actorPriority = actorPriority(actorId);
 
-        Role role = roleRepository.findByIdAndIsDeleted(roleId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+        Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
 
-        if (actorPriority < priorityOf(role.getPriority())) {   // xóa role cao hơn mình
+        if (actorPriority <= priorityOf(role.getPriority())) {   // xóa role cao hơn mình
             throw new ApiException(CoreErrorCode.FORBIDDEN_ACCESS);
         }
 
@@ -91,15 +94,14 @@ public class RbacService {
             throw new ApiException(CoreErrorCode.RESOURCE_IN_USE);
         }
 
-        role.setIsDeleted(CommonEnums.DeletedStatus.DELETED.getCode());
-        roleRepository.save(role);
+        roleRepository.delete(role);
     }
 
     // PERMISSION MANAGEMENT
 
     @Transactional
     public PermissionResponse createPermission(CreatePermissionRequest request) {
-        if (permissionRepository.existsByNameIgnoreCaseAndIsDeleted(request.name(), CommonEnums.DeletedStatus.NOT_DELETED.getCode())) {
+        if (permissionRepository.existsByNameIgnoreCase(request.name())) {
             throw new ApiException(CoreErrorCode.RESOURCE_ALREADY_EXISTS);
         }
 
@@ -111,7 +113,7 @@ public class RbacService {
     @Transactional
     public List<PermissionResponse> importPermissions(List<CreatePermissionRequest> request) {
         List<Permission> permissionsToSave = request.stream()
-                .filter(req -> !permissionRepository.existsByNameIgnoreCaseAndIsDeleted(req.name(), CommonEnums.DeletedStatus.NOT_DELETED.getCode()))
+                .filter(req -> !permissionRepository.existsByNameIgnoreCase(req.name()))
                 .map(Permission::new)
                 .toList();
 
@@ -135,7 +137,7 @@ public class RbacService {
 
     @Transactional(readOnly = true)
     public PermissionResponse getPermissionById(Long permissionId) {
-        Permission permission = permissionRepository.findByIdAndIsDeleted(permissionId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+        Permission permission = permissionRepository.findById(permissionId)
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
 
         return new PermissionResponse(permission);
@@ -145,15 +147,18 @@ public class RbacService {
     public PermissionResponse updatePermission(Long actorId, Long permissionId, UpdatePermissionRequest request) {
         long actorPriority = actorPriority(actorId);
 
-        Permission permission = permissionRepository.findByIdAndIsDeleted(permissionId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+        Permission permission = permissionRepository.findById(permissionId)
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
 
-        if (actorPriority < priorityOf(permission.getPriority())) {
+        if (actorPriority <= priorityOf(permission.getPriority())) {
             throw new ApiException(CoreErrorCode.FORBIDDEN_ACCESS);
         }
 
-        if (permissionRepository.existsByNameIgnoreCaseAndIdNotAndIsDeleted(
-                request.name(), permissionId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())) {
+        if (request.priority() != null && actorPriority <= request.priority()) {
+            throw new ApiException(CoreErrorCode.FORBIDDEN_ACCESS);
+        }
+
+        if (permissionRepository.existsByNameIgnoreCaseAndIdNot(request.name(), permissionId)) {
             throw new ApiException(CoreErrorCode.RESOURCE_ALREADY_EXISTS);
         }
 
@@ -165,20 +170,18 @@ public class RbacService {
     public void deletePermission(Long actorId, Long permissionId) {
         long actorPriority = actorPriority(actorId);
 
-        Permission permission = permissionRepository.findByIdAndIsDeleted(permissionId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+        Permission permission = permissionRepository.findById(permissionId)
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
 
-        if (actorPriority < priorityOf(permission.getPriority())) {
+        if (actorPriority <= priorityOf(permission.getPriority())) {
             throw new ApiException(CoreErrorCode.FORBIDDEN_ACCESS);
         }
 
-        if (roleRepository.existsByPermissionsContainingAndIsDeleted(
-                permission, CommonEnums.DeletedStatus.NOT_DELETED.getCode())) {
+        if (roleRepository.existsByPermissionsContaining(permission)) {
             throw new ApiException(CoreErrorCode.RESOURCE_IN_USE);
         }
 
-        permission.setIsDeleted(CommonEnums.DeletedStatus.DELETED.getCode());
-        permissionRepository.save(permission);
+        permissionRepository.delete(permission);
     }
 
     // ROLE-PERMISSION ASSIGNMENTS
@@ -190,13 +193,13 @@ public class RbacService {
         var user = userRepository.findByIdAndIsDeleted(userId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
 
-        var roles = roleRepository.findAllByIdInAndIsDeleted(request.roleIds(), CommonEnums.DeletedStatus.NOT_DELETED.getCode());
+        var roles = roleRepository.findAllByIdIn(request.roleIds());
         if (roles.size() != new HashSet<>(request.roleIds()).size()) {
             throw new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND); // có id sai/đã xóa
         }
 
-        if (actorPriority < maxRolePriority(user.getRoles())   // tác động lên người cao hơn
-                || actorPriority < maxRolePriority(roles)) {   // gán role cao hơn mình
+        if (actorPriority <= maxRolePriority(user.getRoles())   // tác động lên người cao hơn
+                || actorPriority <= maxRolePriority(roles)) {   // gán role cao hơn mình
             throw new ApiException(CoreErrorCode.FORBIDDEN_ACCESS);
         }
 
@@ -209,7 +212,7 @@ public class RbacService {
         var user = userRepository.findByIdAndIsDeleted(userId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
 
-        var roles = roleRepository.findAllByNameInIgnoreCaseAndIsDeleted(request.roleNames(), CommonEnums.DeletedStatus.NOT_DELETED.getCode());
+        var roles = roleRepository.findAllByNameInIgnoreCase(request.roleNames());
 
         user.getRoles().addAll(new HashSet<>(roles));
         userRepository.save(user);
@@ -219,16 +222,15 @@ public class RbacService {
     public void assignPermissions(Long actorId, Long roleId, List<Long> permissionIds) {
         long actorPriority = actorPriority(actorId);
 
-        Role role = roleRepository.findByIdAndIsDeleted(roleId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+        Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
         long rolePriority = priorityOf(role.getPriority());
 
-        if (actorPriority < rolePriority) {               // sửa role cao hơn mình
+        if (actorPriority <= rolePriority) {               // sửa role cao hơn mình
             throw new ApiException(CoreErrorCode.FORBIDDEN_ACCESS);
         }
 
-        List<Permission> permissions = permissionRepository.findAllByIdInAndIsDeleted(
-                permissionIds, CommonEnums.DeletedStatus.NOT_DELETED.getCode());
+        List<Permission> permissions = permissionRepository.findAllByIdIn(permissionIds);
         if (permissions.size() != new HashSet<>(permissionIds).size()) {
             throw new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND);
         }
@@ -246,10 +248,10 @@ public class RbacService {
     public void removePermissions(Long actorId, Long roleId, List<Long> permissionIds) {
         long actorPriority = actorPriority(actorId);
 
-        Role role = roleRepository.findByIdAndIsDeleted(roleId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+        Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND));
 
-        if (actorPriority < priorityOf(role.getPriority())) {
+        if (actorPriority <= priorityOf(role.getPriority())) {
             throw new ApiException(CoreErrorCode.FORBIDDEN_ACCESS);
         }
 

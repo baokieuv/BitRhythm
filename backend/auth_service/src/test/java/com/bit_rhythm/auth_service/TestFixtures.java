@@ -5,6 +5,8 @@ import com.bit_rhythm.auth_service.config.TokenSigningProperties;
 import com.bit_rhythm.auth_service.rbac.Permission;
 import com.bit_rhythm.auth_service.rbac.Role;
 import com.bit_rhythm.auth_service.token.ServiceClient;
+import com.bit_rhythm.auth_service.token.ServiceClientRepository;
+import com.bit_rhythm.auth_service.token.dto.response.ServiceClientResponse;
 import com.bit_rhythm.auth_service.user.User;
 import com.bit_rhythm.core.common.CommonEnums;
 
@@ -82,6 +84,17 @@ public final class TestFixtures {
     }
 
     /** A service client with the given scopes / audiences (space separated). */
+    public static ServiceClientResponse serviceClientResponse(String clientId, String audiences, Permission... scopes) {
+        ServiceClient client = new ServiceClient();
+        client.setClientId(clientId);
+        client.setClientSecretHash("secret-hash");
+        client.setAllowedAudiences(audiences);
+        client.setScopes(Set.of(scopes));
+        client.setIsActive(true);
+        client.setIsDeleted(NOT_DELETED);
+        return ServiceClientResponse.from(client);
+    }
+
     public static ServiceClient serviceClient(String clientId, String audiences, Permission... scopes) {
         ServiceClient client = new ServiceClient();
         client.setClientId(clientId);

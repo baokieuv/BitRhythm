@@ -43,8 +43,8 @@ class UserServiceTest {
     @Test
     void registerCreatesPendingUnverifiedUserWithHashedPasswordAndUserRole() {
         Role userRole = TestFixtures.role(1L, "USER", 1);
-        when(userRepository.existsByEmailIgnoreCase("alice@example.com")).thenReturn(false);
-        when(roleRepository.findByNameIgnoreCaseAndIsDeleted("USER", TestFixtures.NOT_DELETED)).thenReturn(Optional.of(userRole));
+        when(userRepository.existsByEmailIgnoreCaseAndIsDeleted("alice@example.com", TestFixtures.NOT_DELETED)).thenReturn(false);
+        when(roleRepository.findByNameIgnoreCase("USER")).thenReturn(Optional.of(userRole));
         when(passwordEncoder.encode("a-very-secure-password")).thenReturn("hashed");
         when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
         LocalDateTime before = LocalDateTime.now();
@@ -66,8 +66,8 @@ class UserServiceTest {
 
     @Test
     void registerTrimsUsernameAndNormalisesEmailToLowerCase() {
-        when(userRepository.existsByEmailIgnoreCase("alice@example.com")).thenReturn(false);
-        when(roleRepository.findByNameIgnoreCaseAndIsDeleted(anyString(), any())).thenReturn(Optional.empty());
+        when(userRepository.existsByEmailIgnoreCaseAndIsDeleted("alice@example.com", TestFixtures.NOT_DELETED)).thenReturn(false);
+        when(roleRepository.findByNameIgnoreCase(anyString())).thenReturn(Optional.empty());
         when(passwordEncoder.encode(anyString())).thenReturn("h");
         when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -79,7 +79,7 @@ class UserServiceTest {
 
     @Test
     void registerRejectsAnEmailThatIsAlreadyTaken() {
-        when(userRepository.existsByEmailIgnoreCase("alice@example.com")).thenReturn(true);
+        when(userRepository.existsByEmailIgnoreCaseAndIsDeleted("alice@example.com", TestFixtures.NOT_DELETED)).thenReturn(true);
 
         AuthException ex = assertThrows(AuthException.class,
                 () -> service.register(new RegisterRequest("alice", "alice@example.com", "a-very-secure-password")));
@@ -91,8 +91,8 @@ class UserServiceTest {
 
     @Test
     void registerStillWorksWhenTheDefaultUserRoleIsMissing() {
-        when(userRepository.existsByEmailIgnoreCase(anyString())).thenReturn(false);
-        when(roleRepository.findByNameIgnoreCaseAndIsDeleted("USER", TestFixtures.NOT_DELETED)).thenReturn(Optional.empty());
+        when(userRepository.existsByEmailIgnoreCaseAndIsDeleted(anyString(), anyInt())).thenReturn(false);
+        when(roleRepository.findByNameIgnoreCase("USER")).thenReturn(Optional.empty());
         when(passwordEncoder.encode(anyString())).thenReturn("h");
         when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
@@ -103,8 +103,8 @@ class UserServiceTest {
 
     @Test
     void registerNeverStoresTheRawPassword() {
-        when(userRepository.existsByEmailIgnoreCase(anyString())).thenReturn(false);
-        when(roleRepository.findByNameIgnoreCaseAndIsDeleted(anyString(), any())).thenReturn(Optional.empty());
+        when(userRepository.existsByEmailIgnoreCaseAndIsDeleted(anyString(), anyInt())).thenReturn(false);
+        when(roleRepository.findByNameIgnoreCase(anyString())).thenReturn(Optional.empty());
         when(passwordEncoder.encode("a-very-secure-password")).thenReturn("hashed");
         when(userRepository.save(any(User.class))).thenAnswer(i -> i.getArgument(0));
 

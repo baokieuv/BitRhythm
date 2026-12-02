@@ -212,7 +212,7 @@ class AdminServiceTest {
     void updateRolesReplacesRolesAndRevokesSessions() {
         Role admin = TestFixtures.role(2L, "ADMIN", 500);
         user.getRoles().add(TestFixtures.role(3L, "USER", 1));
-        when(roleRepository.findAllByIdInAndIsDeleted(List.of(2L), ND)).thenReturn(List.of(admin));
+        when(roleRepository.findAllByIdIn(List.of(2L))).thenReturn(List.of(admin));
 
         AdminUserResponse response = service.updateRoles(42L, new UpdateUserRolesRequest(List.of(2L)));
 
@@ -224,7 +224,7 @@ class AdminServiceTest {
     @Test
     void updateRolesWithDuplicateIdsIsAccepted() {
         Role admin = TestFixtures.role(2L, "ADMIN", 500);
-        when(roleRepository.findAllByIdInAndIsDeleted(List.of(2L, 2L), ND)).thenReturn(List.of(admin));
+        when(roleRepository.findAllByIdIn(List.of(2L, 2L))).thenReturn(List.of(admin));
 
         assertDoesNotThrow(() -> service.updateRoles(42L, new UpdateUserRolesRequest(List.of(2L, 2L))));
     }
@@ -233,7 +233,7 @@ class AdminServiceTest {
     void updateRolesWithAnUnknownRoleFailsAndChangesNothing() {
         Role keep = TestFixtures.role(3L, "USER", 1);
         user.getRoles().add(keep);
-        when(roleRepository.findAllByIdInAndIsDeleted(List.of(2L, 99L), ND))
+        when(roleRepository.findAllByIdIn(List.of(2L, 99L)))
                 .thenReturn(List.of(TestFixtures.role(2L, "ADMIN", 500)));
 
         assertNotFound(() -> service.updateRoles(42L, new UpdateUserRolesRequest(List.of(2L, 99L))));

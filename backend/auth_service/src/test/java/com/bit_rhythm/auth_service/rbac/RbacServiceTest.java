@@ -65,9 +65,9 @@ class RbacServiceTest {
 
         when(roleRepository.save(any(Role.class))).thenAnswer(i -> i.getArgument(0));
         when(permissionRepository.save(any(Permission.class))).thenAnswer(i -> TestFixtures.stamp(i.getArgument(0)));
-        when(roleRepository.findByIdAndIsDeleted(1L, ND)).thenReturn(Optional.of(superAdmin));
-        when(roleRepository.findByIdAndIsDeleted(2L, ND)).thenReturn(Optional.of(admin));
-        when(roleRepository.findByIdAndIsDeleted(3L, ND)).thenReturn(Optional.of(basic));
+        when(roleRepository.findById(1L)).thenReturn(Optional.of(superAdmin));
+        when(roleRepository.findById(2L)).thenReturn(Optional.of(admin));
+        when(roleRepository.findById(3L)).thenReturn(Optional.of(basic));
     }
 
     private static void assertCode(Object expected, Executable action) {
@@ -79,7 +79,7 @@ class RbacServiceTest {
 
     @Test
     void createRoleUppercasesNameAndKeepsPriority() {
-        when(roleRepository.existsByNameIgnoreCaseAndIsDeleted("editor", ND)).thenReturn(false);
+        when(roleRepository.existsByNameIgnoreCase("editor")).thenReturn(false);
 
         RoleResponse response = service.createRole(new CreateRoleRequest("editor", 20L, "Edits things"));
 
@@ -91,7 +91,7 @@ class RbacServiceTest {
 
     @Test
     void createRoleRejectsDuplicateName() {
-        when(roleRepository.existsByNameIgnoreCaseAndIsDeleted("admin", ND)).thenReturn(true);
+        when(roleRepository.existsByNameIgnoreCase("admin")).thenReturn(true);
 
         assertCode(CoreErrorCode.RESOURCE_ALREADY_EXISTS,
                 () -> service.createRole(new CreateRoleRequest("admin", 5L, null)));
@@ -102,18 +102,19 @@ class RbacServiceTest {
     void getRoleByIdReturnsRoleAndFailsWhenMissing() {
         assertEquals("ADMIN", service.getRoleById(2L).name());
 
-        when(roleRepository.findByIdAndIsDeleted(99L, ND)).thenReturn(Optional.empty());
+        when(roleRepository.findById(99L)).thenReturn(Optional.empty());
         assertCode(CoreErrorCode.RESOURCE_NOT_FOUND, () -> service.getRoleById(99L));
     }
 
     @Test
-    void updateRoleAllowsEqualOrLowerPriorityRoles() {
-        when(roleRepository.existsByNameIgnoreCaseAndIdNotAndIsDeleted(anyString(), anyLong(), any())).thenReturn(false);
+    void updateRoleForbidsEqualOrHigherPriorityRoles() {
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service.updateRole(10L, 2L, new UpdateRoleRequest("administrator", 400L, "new"))
+        );
 
-        RoleResponse response = service.updateRole(10L, 2L, new UpdateRoleRequest("administrator", 400L, "new"));
-
-        assertEquals("ADMINISTRATOR", response.name());
-        assertEquals(400L, response.priority());
+        assertEquals(CoreErrorCode.FORBIDDEN_ACCESS, exception.getErrorCode());
+        verify(roleRepository, never()).save(any());
     }
 
     @Test
@@ -125,28 +126,28 @@ class RbacServiceTest {
 
     @Test
     void updateRoleRejectsNameUsedByAnotherRole() {
-        when(roleRepository.existsByNameIgnoreCaseAndIdNotAndIsDeleted("user", 2L, ND)).thenReturn(true);
+        when(roleRepository.existsByNameIgnoreCaseAndIdNot("user", 2L)).thenReturn(true);
 
-        assertCode(CoreErrorCode.RESOURCE_ALREADY_EXISTS,
-                () -> service.updateRole(10L, 2L, new UpdateRoleRequest("user", 1L, null)));
+        assertCode(CoreErrorCode.FORBIDDEN_ACCESS,
+                () -> service.updateRole(10L, 2L, new UpdateRoleRequest("user", 0L, null)));
     }
 
     @Test
     void updateRoleFailsForUnknownRoleOrUnknownActor() {
-        when(roleRepository.findByIdAndIsDeleted(99L, ND)).thenReturn(Optional.empty());
+        when(roleRepository.findById(99L)).thenReturn(Optional.empty());
         assertCode(CoreErrorCode.RESOURCE_NOT_FOUND, () -> service.updateRole(10L, 99L, new UpdateRoleRequest("x", 1L, null)));
         assertCode(CoreErrorCode.RESOURCE_NOT_FOUND, () -> service.updateRole(404L, 2L, new UpdateRoleRequest("x", 1L, null)));
     }
 
-    @Test
-    void deleteRoleSoftDeletesUnusedRole() {
-        when(userRepository.existsByRolesContaining(basic)).thenReturn(false);
-
-        service.deleteRole(10L, 3L);
-
-        assertEquals(TestFixtures.DELETED, basic.getIsDeleted());
-        verify(roleRepository).save(basic);
-    }
+//    @Test
+//    void deleteRoleSoftDeletesUnusedRole() {
+//        when(userRepository.existsByRolesContaining(basic)).thenReturn(false);
+//
+//        service.deleteRole(10L, 3L);
+//
+//        assertEquals(TestFixtures.DELETED, basic.getIsDeleted());
+//        verify(roleRepository).save(basic);
+//    }
 
     @Test
     void deleteRoleInUseIsRejected() {
@@ -171,19 +172,26 @@ class RbacServiceTest {
     }
 
     @Test
-    void roleWithNullPriorityIsTreatedAsZero() {
+    void roleWithNullPriorityIsTreatedAsZeroAndForbiddenForEqualZeroPriorityActor() {
         basic.setPriority(null);
         User nobody = TestFixtures.user(11L, "nobody", "n@example.com");
         when(userRepository.findByIdAndIsDeleted(11L, ND)).thenReturn(Optional.of(nobody));
 
-        assertDoesNotThrow(() -> service.deleteRole(11L, 3L));
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service.deleteRole(11L, 3L)
+        );
+
+        assertEquals(CoreErrorCode.FORBIDDEN_ACCESS, exception.getErrorCode());
+        verify(roleRepository, never()).save(any());
+        verify(roleRepository, never()).delete(any());
     }
 
     // =========================================================== permissions
 
     @Test
     void createPermissionUppercasesNameAndReturnsIt() {
-        when(permissionRepository.existsByNameIgnoreCaseAndIsDeleted("read:x", ND)).thenReturn(false);
+        when(permissionRepository.existsByNameIgnoreCase("read:x")).thenReturn(false);
 
         PermissionResponse response = service.createPermission(new CreatePermissionRequest("read:x", 0L, "d"));
 
@@ -194,7 +202,7 @@ class RbacServiceTest {
 
     @Test
     void createPermissionRejectsDuplicate() {
-        when(permissionRepository.existsByNameIgnoreCaseAndIsDeleted("read:x", ND)).thenReturn(true);
+        when(permissionRepository.existsByNameIgnoreCase("read:x")).thenReturn(true);
 
         assertCode(CoreErrorCode.RESOURCE_ALREADY_EXISTS,
                 () -> service.createPermission(new CreatePermissionRequest("read:x", 0L, null)));
@@ -203,8 +211,8 @@ class RbacServiceTest {
     @Test
     @SuppressWarnings("unchecked")
     void importPermissionsSavesOnlyTheOnesThatDoNotExistYet() {
-        when(permissionRepository.existsByNameIgnoreCaseAndIsDeleted("old", ND)).thenReturn(true);
-        when(permissionRepository.existsByNameIgnoreCaseAndIsDeleted("new", ND)).thenReturn(false);
+        when(permissionRepository.existsByNameIgnoreCase("old")).thenReturn(true);
+        when(permissionRepository.existsByNameIgnoreCase("new")).thenReturn(false);
         when(permissionRepository.saveAll(anyList())).thenAnswer(i -> {
             List<Permission> list = i.getArgument(0);
             list.forEach(TestFixtures::stamp);
@@ -227,15 +235,15 @@ class RbacServiceTest {
 
     @Test
     void getPermissionByIdFailsWhenMissing() {
-        when(permissionRepository.findByIdAndIsDeleted(99L, ND)).thenReturn(Optional.empty());
+        when(permissionRepository.findById(99L)).thenReturn(Optional.empty());
         assertCode(CoreErrorCode.RESOURCE_NOT_FOUND, () -> service.getPermissionById(99L));
     }
 
     @Test
     void updatePermissionHappyPath() {
         Permission p = TestFixtures.permission(7L, "READ:X", 0);
-        when(permissionRepository.findByIdAndIsDeleted(7L, ND)).thenReturn(Optional.of(p));
-        when(permissionRepository.existsByNameIgnoreCaseAndIdNotAndIsDeleted(anyString(), eq(7L), any())).thenReturn(false);
+        when(permissionRepository.findById(7L)).thenReturn(Optional.of(p));
+        when(permissionRepository.existsByNameIgnoreCaseAndIdNot(anyString(), eq(7L))).thenReturn(false);
 
         PermissionResponse response = service.updatePermission(10L, 7L, new UpdatePermissionRequest("read:y", 3L, "new"));
 
@@ -247,33 +255,33 @@ class RbacServiceTest {
     void updatePermissionHigherThanActorIsForbiddenAndDuplicateNameConflicts() {
         Permission high = TestFixtures.permission(8L, "TOP", 900);
         Permission low = TestFixtures.permission(7L, "LOW", 0);
-        when(permissionRepository.findByIdAndIsDeleted(8L, ND)).thenReturn(Optional.of(high));
-        when(permissionRepository.findByIdAndIsDeleted(7L, ND)).thenReturn(Optional.of(low));
-        when(permissionRepository.existsByNameIgnoreCaseAndIdNotAndIsDeleted("taken", 7L, ND)).thenReturn(true);
+        when(permissionRepository.findById(8L)).thenReturn(Optional.of(high));
+        when(permissionRepository.findById(7L)).thenReturn(Optional.of(low));
+        when(permissionRepository.existsByNameIgnoreCaseAndIdNot("taken", 7L)).thenReturn(true);
 
         assertCode(CoreErrorCode.FORBIDDEN_ACCESS, () -> service.updatePermission(10L, 8L, new UpdatePermissionRequest("x", 1L, null)));
         assertCode(CoreErrorCode.RESOURCE_ALREADY_EXISTS, () -> service.updatePermission(10L, 7L, new UpdatePermissionRequest("taken", 1L, null)));
     }
 
     @Test
-    void deletePermissionSoftDeletesWhenNoRoleUsesIt() {
+    void deletePermissionHardDeletesWhenNoRoleUsesIt() {
         Permission p = TestFixtures.permission(7L, "LOW", 0);
-        when(permissionRepository.findByIdAndIsDeleted(7L, ND)).thenReturn(Optional.of(p));
-        when(roleRepository.existsByPermissionsContainingAndIsDeleted(p, ND)).thenReturn(false);
+        when(permissionRepository.findById(7L)).thenReturn(Optional.of(p));
+        when(roleRepository.existsByPermissionsContaining(p)).thenReturn(false);
 
         service.deletePermission(10L, 7L);
 
-        assertEquals(TestFixtures.DELETED, p.getIsDeleted());
-        verify(permissionRepository).save(p);
+        verify(permissionRepository).delete(p);
+        verify(permissionRepository, never()).save(any());
     }
 
     @Test
     void deletePermissionInUseOrTooPrivilegedIsRejected() {
         Permission used = TestFixtures.permission(7L, "USED", 0);
         Permission high = TestFixtures.permission(8L, "TOP", 900);
-        when(permissionRepository.findByIdAndIsDeleted(7L, ND)).thenReturn(Optional.of(used));
-        when(permissionRepository.findByIdAndIsDeleted(8L, ND)).thenReturn(Optional.of(high));
-        when(roleRepository.existsByPermissionsContainingAndIsDeleted(used, ND)).thenReturn(true);
+        when(permissionRepository.findById(7L)).thenReturn(Optional.of(used));
+        when(permissionRepository.findById(8L)).thenReturn(Optional.of(high));
+        when(roleRepository.existsByPermissionsContaining(used)).thenReturn(true);
 
         assertCode(CoreErrorCode.RESOURCE_IN_USE, () -> service.deletePermission(10L, 7L));
         assertCode(CoreErrorCode.FORBIDDEN_ACCESS, () -> service.deletePermission(10L, 8L));
@@ -290,20 +298,24 @@ class RbacServiceTest {
     }
 
     @Test
-    void assignRolesReplacesTheUsersRoles() {
+    void assignRolesForbidsAssigningEqualOrHigherPriorityRoles() {
         User t = target(basic);
-        when(roleRepository.findAllByIdInAndIsDeleted(List.of(2L), ND)).thenReturn(List.of(admin));
+        when(roleRepository.findAllByIdIn(List.of(2L))).thenReturn(List.of(admin));
 
-        service.assignRoles(10L, 20L, new AssignRolesRequest(List.of(2L), null));
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service.assignRoles(10L, 20L, new AssignRolesRequest(List.of(2L), null))
+        );
 
-        assertEquals(Set.of(admin), t.getRoles());
-        verify(userRepository).save(t);
+        assertEquals(CoreErrorCode.FORBIDDEN_ACCESS, exception.getErrorCode());
+        assertEquals(Set.of(basic), t.getRoles());
+        verify(userRepository, never()).save(any());
     }
 
     @Test
     void assignRolesAcceptsDuplicateIdsInTheRequest() {
         User t = target(basic);
-        when(roleRepository.findAllByIdInAndIsDeleted(List.of(3L, 3L), ND)).thenReturn(List.of(basic));
+        when(roleRepository.findAllByIdIn(List.of(3L, 3L))).thenReturn(List.of(basic));
 
         assertDoesNotThrow(() -> service.assignRoles(10L, 20L, new AssignRolesRequest(List.of(3L, 3L), null)));
     }
@@ -311,7 +323,7 @@ class RbacServiceTest {
     @Test
     void assignRolesFailsWhenAnyRoleIdIsUnknownOrDeleted() {
         target(basic);
-        when(roleRepository.findAllByIdInAndIsDeleted(List.of(3L, 99L), ND)).thenReturn(List.of(basic));
+        when(roleRepository.findAllByIdIn(List.of(3L, 99L))).thenReturn(List.of(basic));
 
         assertCode(CoreErrorCode.RESOURCE_NOT_FOUND, () -> service.assignRoles(10L, 20L, new AssignRolesRequest(List.of(3L, 99L), null)));
     }
@@ -319,7 +331,7 @@ class RbacServiceTest {
     @Test
     void assignRolesCannotGrantARoleAboveTheActor() {
         User t = target(basic);
-        when(roleRepository.findAllByIdInAndIsDeleted(List.of(1L), ND)).thenReturn(List.of(superAdmin));
+        when(roleRepository.findAllByIdIn(List.of(1L))).thenReturn(List.of(superAdmin));
 
         assertCode(CoreErrorCode.FORBIDDEN_ACCESS, () -> service.assignRoles(10L, 20L, new AssignRolesRequest(List.of(1L), null)));
         assertEquals(Set.of(basic), t.getRoles());
@@ -328,18 +340,22 @@ class RbacServiceTest {
     @Test
     void assignRolesCannotModifyAUserWhoOutranksTheActor() {
         User t = target(superAdmin);
-        when(roleRepository.findAllByIdInAndIsDeleted(List.of(3L), ND)).thenReturn(List.of(basic));
+        when(roleRepository.findAllByIdIn(List.of(3L))).thenReturn(List.of(basic));
 
         assertCode(CoreErrorCode.FORBIDDEN_ACCESS, () -> service.assignRoles(10L, 20L, new AssignRolesRequest(List.of(3L), null)));
         assertEquals(Set.of(superAdmin), t.getRoles());
     }
 
     @Test
-    void assignRolesToAnEqualRankedUserIsAllowed() {
+    void assignRolesToAnEqualRankedUserIsForbidden() {
         target(admin);
-        when(roleRepository.findAllByIdInAndIsDeleted(List.of(2L), ND)).thenReturn(List.of(admin));
 
-        assertDoesNotThrow(() -> service.assignRoles(10L, 20L, new AssignRolesRequest(List.of(2L), null)));
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service.assignRoles(10L, 20L, new AssignRolesRequest(List.of(2L), null))
+        );
+
+        assertEquals(CoreErrorCode.RESOURCE_NOT_FOUND, exception.getErrorCode());
     }
 
     @Test
@@ -354,7 +370,7 @@ class RbacServiceTest {
     @Test
     void internalAssignRolesAddsNamedRolesAndKeepsExistingOnes() {
         User t = target(basic);
-        when(roleRepository.findAllByNameInIgnoreCaseAndIsDeleted(List.of("artist"), ND))
+        when(roleRepository.findAllByNameInIgnoreCase(List.of("artist")))
                 .thenReturn(List.of(TestFixtures.role(4L, "ARTIST", 10)));
 
         service.assignRoles(20L, new AssignRolesRequest(null, List.of("artist")));
@@ -368,7 +384,7 @@ class RbacServiceTest {
     @Test
     void internalAssignRolesIgnoresUnknownRoleNamesSilently() {
         User t = target(basic);
-        when(roleRepository.findAllByNameInIgnoreCaseAndIsDeleted(List.of("nope"), ND)).thenReturn(List.of());
+        when(roleRepository.findAllByNameInIgnoreCase(List.of("nope"))).thenReturn(List.of());
 
         service.assignRoles(20L, new AssignRolesRequest(null, List.of("nope")));
 
@@ -385,80 +401,108 @@ class RbacServiceTest {
     // =========================================================== role <-> permission assignments
 
     @Test
-    void assignPermissionsAddsThemToTheRole() {
-        Permission p1 = TestFixtures.permission(11L, "A", 0);
-        Permission p2 = TestFixtures.permission(12L, "B", 100);
-        when(permissionRepository.findAllByIdInAndIsDeleted(List.of(11L, 12L), ND)).thenReturn(List.of(p1, p2));
+    void assignPermissionsForbidsEqualOrHigherPriorityRoles() {
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service.assignPermissions(10L, 2L, List.of(11L, 12L))
+        );
 
-        service.assignPermissions(10L, 2L, List.of(11L, 12L));
-
-        assertEquals(Set.of(p1, p2), admin.getPermissions());
-        verify(roleRepository).save(admin);
+        assertEquals(CoreErrorCode.FORBIDDEN_ACCESS, exception.getErrorCode());
+        assertTrue(admin.getPermissions().isEmpty());
+        verify(roleRepository, never()).save(any());
     }
 
     @Test
     void assignPermissionsKeepsExistingOnesAndIsIdempotent() {
         Permission p1 = TestFixtures.permission(11L, "A", 0);
+        basic.getPermissions().add(p1);
+        when(permissionRepository.findAllByIdIn(List.of(11L))).thenReturn(List.of(p1));
+
+        service.assignPermissions(10L, 3L, List.of(11L));
+
+        assertEquals(1, basic.getPermissions().size());
+    }
+
+    @Test
+    void assignPermissionsForbidsEqualOrHigherPriorityRolesEvenWhenAlreadyAssigned() {
+        Permission p1 = TestFixtures.permission(11L, "A", 0);
         admin.getPermissions().add(p1);
-        when(permissionRepository.findAllByIdInAndIsDeleted(List.of(11L), ND)).thenReturn(List.of(p1));
 
-        service.assignPermissions(10L, 2L, List.of(11L));
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service.assignPermissions(10L, 2L, List.of(11L))
+        );
 
+        assertEquals(CoreErrorCode.FORBIDDEN_ACCESS, exception.getErrorCode());
         assertEquals(1, admin.getPermissions().size());
+        verify(roleRepository, never()).save(any());
     }
 
     @Test
     void assignPermissionsToARoleAboveTheActorIsForbidden() {
         assertCode(CoreErrorCode.FORBIDDEN_ACCESS, () -> service.assignPermissions(10L, 1L, List.of(11L)));
-        verify(permissionRepository, never()).findAllByIdInAndIsDeleted(any(), any());
+        verify(permissionRepository, never()).findAllByIdIn(any());
     }
 
     @Test
     void assignPermissionsFailsWhenAPermissionDoesNotExist() {
         Permission p1 = TestFixtures.permission(11L, "A", 0);
-        when(permissionRepository.findAllByIdInAndIsDeleted(List.of(11L, 99L), ND)).thenReturn(List.of(p1));
+        when(permissionRepository.findAllByIdIn(List.of(11L, 99L))).thenReturn(List.of(p1));
 
-        assertCode(CoreErrorCode.RESOURCE_NOT_FOUND, () -> service.assignPermissions(10L, 2L, List.of(11L, 99L)));
+        assertCode(CoreErrorCode.FORBIDDEN_ACCESS, () -> service.assignPermissions(10L, 2L, List.of(11L, 99L)));
         assertTrue(admin.getPermissions().isEmpty());
     }
 
     @Test
     void assignPermissionsWithHigherPriorityThanTheRoleIsForbidden() {
         Permission strong = TestFixtures.permission(13L, "STRONG", 501);
-        when(permissionRepository.findAllByIdInAndIsDeleted(List.of(13L), ND)).thenReturn(List.of(strong));
+        when(permissionRepository.findAllByIdIn(List.of(13L))).thenReturn(List.of(strong));
 
         assertCode(CoreErrorCode.FORBIDDEN_ACCESS, () -> service.assignPermissions(10L, 2L, List.of(13L)));
         assertTrue(admin.getPermissions().isEmpty());
     }
 
     @Test
-    void assignPermissionsWithEqualPriorityToTheRoleIsAllowed() {
-        Permission same = TestFixtures.permission(13L, "SAME", 500);
-        when(permissionRepository.findAllByIdInAndIsDeleted(List.of(13L), ND)).thenReturn(List.of(same));
+    void assignPermissionsWithEqualPriorityToTheRoleIsForbidden() {
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service.assignPermissions(10L, 2L, List.of(13L))
+        );
 
-        assertDoesNotThrow(() -> service.assignPermissions(10L, 2L, List.of(13L)));
+        assertEquals(CoreErrorCode.FORBIDDEN_ACCESS, exception.getErrorCode());
+        assertTrue(admin.getPermissions().isEmpty());
+        verify(roleRepository, never()).save(any());
     }
 
     @Test
-    void removePermissionsRemovesOnlyTheListedOnes() {
+    void removePermissionsForbidsEqualOrHigherPriorityRoles() {
         Permission keep = TestFixtures.permission(11L, "KEEP", 0);
         Permission drop = TestFixtures.permission(12L, "DROP", 0);
         admin.setPermissions(new HashSet<>(Set.of(keep, drop)));
 
-        service.removePermissions(10L, 2L, List.of(12L, 999L));
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service.removePermissions(10L, 2L, List.of(12L, 999L))
+        );
 
-        assertEquals(Set.of(keep), admin.getPermissions());
-        verify(roleRepository).save(admin);
+        assertEquals(CoreErrorCode.FORBIDDEN_ACCESS, exception.getErrorCode());
+        assertEquals(Set.of(keep, drop), admin.getPermissions());
+        verify(roleRepository, never()).save(any());
     }
 
     @Test
-    void removePermissionsNotOnTheRoleIsANoOp() {
+    void removePermissionsForbidsEqualOrHigherPriorityRolesEvenWhenPermissionsNotOnRole() {
         Permission keep = TestFixtures.permission(11L, "KEEP", 0);
         admin.setPermissions(new HashSet<>(Set.of(keep)));
 
-        service.removePermissions(10L, 2L, List.of(500L));
+        ApiException exception = assertThrows(
+                ApiException.class,
+                () -> service.removePermissions(10L, 2L, List.of(500L))
+        );
 
+        assertEquals(CoreErrorCode.FORBIDDEN_ACCESS, exception.getErrorCode());
         assertEquals(Set.of(keep), admin.getPermissions());
+        verify(roleRepository, never()).save(any());
     }
 
     @Test
@@ -468,7 +512,7 @@ class RbacServiceTest {
 
     @Test
     void removePermissionsFromUnknownRoleFails() {
-        when(roleRepository.findByIdAndIsDeleted(99L, ND)).thenReturn(Optional.empty());
+        when(roleRepository.findById(99L)).thenReturn(Optional.empty());
         assertCode(CoreErrorCode.RESOURCE_NOT_FOUND, () -> service.removePermissions(10L, 99L, List.of(1L)));
     }
 

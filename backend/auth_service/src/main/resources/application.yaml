@@ -92,16 +92,16 @@ app:
   rate-limit:
     enabled: true
     rules:
-      - { path: /auth/login,               capacity: 10, period: 1m }
-      - { path: /auth/register,            capacity: 5,  period: 1m }
-      - { path: /auth/resend-verification, capacity: 5,  period: 15m }
-      - { path: /auth/request-password-reset, capacity: 5, period: 15m }
-      - { path: /auth/verify-email,        capacity: 10, period: 1m }
-      - { path: /auth/refresh,             capacity: 30, period: 1m }
+      - { path: /api/auth/login,               capacity: 10, period: 1m }
+      - { path: /api/auth/register,            capacity: 5,  period: 1m }
+      - { path: /api/auth/resend-verification, capacity: 5,  period: 15m }
+      - { path: /api/auth/request-password-reset, capacity: 5, period: 15m }
+      - { path: /api/auth/verify-email,        capacity: 10, period: 1m }
+      - { path: /api/auth/refresh,             capacity: 30, period: 1m }
       # Service-to-service endpoints. Callers cache tokens (5m TTL), so legitimate traffic is low;
       # keep these generous enough for several services sharing one gateway/NAT IP.
-      - { path: /token,                    capacity: 60, period: 1m }
-      - { path: /token/introspect,         capacity: 120, period: 1m }
+      - { path: /api/auth/token,                    capacity: 60, period: 1m }
+      - { path: /api/auth/token/introspect,         capacity: 120, period: 1m }
 
 management:
   endpoints:
