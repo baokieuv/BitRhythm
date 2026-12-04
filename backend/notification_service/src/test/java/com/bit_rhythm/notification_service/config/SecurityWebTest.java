@@ -320,9 +320,6 @@ class SecurityWebTest {
 
     // ------------------------------------------------------------------ KNOWN ISSUE
 
-    @Disabled("BUG: AdminDlqController has no @PreAuthorize and SecurityConfig only requires TOKEN_ACCESS for "
-            + "/api/notifications/**, so ANY signed-in user can call POST /api/notifications/admin/dlq/replay. "
-            + "Add a permission check (e.g. hasAuthority('write:admin:dlq')) and remove @Disabled.")
     @Test
     void dlqReplayMustNotBeCallableByAnOrdinaryUser() throws Exception {
         String plainUser = userToken("u-dlq", Map.of());

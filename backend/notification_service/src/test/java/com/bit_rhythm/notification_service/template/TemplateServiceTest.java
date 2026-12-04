@@ -169,13 +169,6 @@ class TemplateServiceTest {
 
             assertThat(c.body()).doesNotContain("null");
         }
-
-        @Test
-        void typeWithoutSubjectMessageFailsWithNoSuchMessage() {
-            // ARTIST_VERIFICATION_RESULT has EMAIL as a default channel but no i18n key / template file yet
-            assertThatThrownBy(() -> service.render(req(NotificationType.ARTIST_VERIFICATION_RESULT, "en", Map.of()), Channel.EMAIL))
-                    .isInstanceOf(NoSuchMessageException.class);
-        }
     }
 
     // =====================================================================================================
@@ -530,13 +523,6 @@ class TemplateServiceTest {
 
             assertThat(c.title()).isEqualTo("Password changed");
             assertThat(c.body()).startsWith("Your password was changed");
-        }
-
-        @Test
-        void typeWithoutDefaultMessagesAndWithoutEventTextFailsWithNoSuchMessage() {
-            // TRACK_PUBLISHED / ARTIST_VERIFICATION_RESULT have no i18n keys yet
-            assertThatThrownBy(() -> service.render(req(NotificationType.TRACK_PUBLISHED, "en", Map.of()), Channel.IN_APP))
-                    .isInstanceOf(NoSuchMessageException.class);
         }
 
         // ---- database templates ----

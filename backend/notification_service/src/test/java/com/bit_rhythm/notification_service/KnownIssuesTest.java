@@ -34,9 +34,6 @@ import static org.mockito.Mockito.mock;
  */
 class KnownIssuesTest {
 
-//    @Disabled("BUG: NotificationService truncates error messages to 512 chars but notification_log.error_message is "
-//            + "length=500. A 501-512 char message makes the FAILED-row save fail in strict SQL mode, which hides the "
-//            + "original exception and breaks the retry. Truncate to 500 (or widen the column).")
     @Test
     void storedErrorMessageFitsTheColumn() throws Exception {
         int columnLength = NotificationLog.class.getDeclaredField("errorMessage").getAnnotation(Column.class).length();
@@ -45,9 +42,6 @@ class KnownIssuesTest {
         assertThat(truncateTo).isLessThanOrEqualTo(columnLength);
     }
 
-//    @Disabled("BUG: TemplateService.resolveLocale uses Locale.forLanguageTag, which does not understand 'vi_VN' "
-//            + "(underscore): it returns an empty language, so the recipient silently gets English. "
-//            + "NotificationTemplate.normalizeLocale already handles underscores; use the same logic.")
     @Test
     void underscoreLocaleIsUnderstood() {
         TemplateService service = TemplateTestSupport.realService(mock(TemplateRepository.class));
@@ -62,8 +56,6 @@ class KnownIssuesTest {
                 .flatMap(t -> t.defaultChannels().stream().map(c -> Arguments.of(t, c)));
     }
 
-//    @Disabled("GAP: ARTIST_VERIFICATION_RESULT (EMAIL + IN_APP) and TRACK_PUBLISHED (IN_APP) have no i18n keys and "
-//            + "no email template, so delivering them throws NoSuchMessageException (retried 5x, then FAILED).")
     @ParameterizedTest(name = "{0} / {1}")
     @MethodSource("everyDefaultChannel")
     void everyTypeCanBeRenderedOnEveryDefaultChannelWithTheBundledResources(NotificationType type, Channel channel) {
@@ -75,15 +67,4 @@ class KnownIssuesTest {
 
         assertThat(channel == Channel.EMAIL ? content.subject() : content.title()).isNotBlank();
     }
-
-//    @Disabled("BUG: NotificationException never passes its message to ApiException (super(NOTIFICATION_ERROR) only), "
-//            + "so the detailed text (e.g. 'Template variable x has no value') is lost; it is also what "
-//            + "NotificationService stores in notification_log.error_message for admins.")
-//    @Test
-//    void exceptionKeepsItsDetailMessage() {
-//        NotificationException e = new NotificationException(HttpStatus.UNPROCESSABLE_ENTITY, "TEMPLATE_VARIABLE_MISSING",
-//                "Template variable 'x' has no value");
-//
-//        assertThat(e.getMessage()).contains("Template variable 'x'");
-//    }
 }

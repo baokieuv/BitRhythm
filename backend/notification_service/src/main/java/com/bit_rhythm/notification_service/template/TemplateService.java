@@ -156,7 +156,11 @@ public class TemplateService {
     }
 
     private Locale resolveLocale(String tag) {
-        return tag == null || tag.isBlank() ? DEFAULT_LOCALE : Locale.forLanguageTag(tag);
+        if (tag == null || tag.isBlank()) {
+            return DEFAULT_LOCALE;
+        }
+        Locale locale = Locale.forLanguageTag(tag.trim().replace('_', '-'));
+        return locale.getLanguage().isBlank() ? DEFAULT_LOCALE : locale;
     }
 
     private static boolean hasText(String value) {
