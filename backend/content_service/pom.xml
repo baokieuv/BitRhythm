@@ -13,7 +13,7 @@
     </parent>
 
     <groupId>com.bit_rhythm</groupId>
-    <artifactId>content-service</artifactId>
+    <artifactId>content_service</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>content-service</name>
     <description>Bit Rhythm content service (catalog, upload, streaming, playlists, library)</description>
