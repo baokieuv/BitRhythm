@@ -1,22 +1,26 @@
-name: CD - Deploy to Raspberry Pi 5
+name: CD - Deploy to VSP
 
 on:
   workflow_dispatch:
     inputs:
       image_tag:
-        description: 'Docker Hub image tag ("latest" or a 7-character commit SHA)'
+        description: 'Docker Hub image tag (7-char commit SHA recommended)'
         required: true
         default: 'latest'
         type: string
 
+concurrency:
+  group: deploy-vsp
+  cancel-in-progress: false      # không hủy deploy đang chạy dở
+
 jobs:
   deploy:
-    name: Deploy Stack to Pi 5 via Tailnet
+    name: Deploy Stack to VSP via Tailnet
     runs-on: ubuntu-latest
+    environment: production      # tùy chọn: bật Required reviewers ở Settings > Environments
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
       - name: Connect to Tailscale Tailnet
         uses: tailscale/github-action@v3
@@ -25,8 +29,7 @@ jobs:
           oauth-secret: ${{ secrets.TS_OAUTH_SECRET }}
           tags: tag:ci
 
-      - name: Configure SSH agent
-        uses: webfactory/ssh-agent@v0.9.0
+      - uses: webfactory/ssh-agent@v0.9.0
         with:
           ssh-private-key: ${{ secrets.PI_SSH_KEY }}
 
@@ -39,18 +42,18 @@ jobs:
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           if [ -f docker-compose.yml ]; then
-            scp -o StrictHostKeyChecking=no docker-compose.yml $PI_USER@$PI_HOST:/opt/myapp/docker-compose.yml
+            scp -o StrictHostKeyChecking=no docker-compose.yml "$PI_USER@$PI_HOST:/opt/myapp/docker-compose.yml"
           fi
 
-          ssh -o StrictHostKeyChecking=no $PI_USER@$PI_HOST << EOF
+          ssh -o StrictHostKeyChecking=no "$PI_USER@$PI_HOST" \
+            "DOCKERHUB_USERNAME='$DOCKERHUB_USERNAME' IMAGE_TAG='$IMAGE_TAG' DOCKERHUB_TOKEN='$DOCKERHUB_TOKEN' bash -s" << 'EOF'
             set -e
             echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin
             cd /opt/myapp
-            export DOCKERHUB_USERNAME="$DOCKERHUB_USERNAME"
-            export IMAGE_TAG="$IMAGE_TAG"
+            export DOCKERHUB_USERNAME IMAGE_TAG
 
-            APP_SERVICES="auth_service user_service gateway notification_service frontend"
-            docker compose pull \$APP_SERVICES
-            docker compose up -d --no-deps \$APP_SERVICES
+            APP_SERVICES="auth_service user_service gateway notification_service content_service"
+            docker compose pull $APP_SERVICES
+            docker compose up -d --no-deps $APP_SERVICES
             docker image prune -f
           EOF

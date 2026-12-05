@@ -74,8 +74,7 @@ public class AdminService {
     @Transactional
     public AdminUserResponse updateRoles(Long userId, UpdateUserRolesRequest request) {
         User user = findUser(userId);
-        var roles = roleRepository.findAllByIdInAndIsDeleted(
-                request.roleIds(), CommonEnums.DeletedStatus.NOT_DELETED.getCode());
+        var roles = roleRepository.findAllByIdIn(request.roleIds());
         if (roles.size() != new HashSet<>(request.roleIds()).size()) {
             throw new ApiException(CoreErrorCode.RESOURCE_NOT_FOUND);
         }

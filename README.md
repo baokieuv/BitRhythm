@@ -1,308 +1,328 @@
 # BitRhythm
 
-BitRhythm is a cloud-native music streaming platform designed for web clients
-and custom embedded players such as the ESP32. It combines a Spring Boot
-service-oriented backend with a Next.js music player frontend and shared local
-infrastructure for authentication, notifications, storage, and messaging.
+BitRhythm is a microservice-based music platform with a Spring Boot backend,
+a Next.js web player, and infrastructure for authentication, catalog data,
+notifications, object storage, caching, and event delivery.
 
-## Architecture
+The frontend is currently named **NextBeats**. It uses the backend gateway,
+server-side API requests, Web Audio playback, and a persistent player UI.
 
-BitRhythm uses independently deployable Spring Boot services with shared
-infrastructure. This keeps domain boundaries explicit while allowing the
-platform to evolve toward a larger distributed architecture.
+## Repository overview
 
-```mermaid
-flowchart TD
-    Web[Next.js web player]
-    ESP[ESP32 player - planned]
-    Gateway[API Gateway]
-    Auth[Auth Service]
-    User[User Service]
-    Notify[Notification Service]
-    Core[Shared Core Library]
-    MariaAuth[(Auth MariaDB)]
-    MariaNotify[(Notification MariaDB)]
-    MariaUser[(User MariaDB)]
-    Redis[(Redis)]
-    Kafka[(Kafka)]
-    MinIO[(MinIO)]
+| Area | Technology | Purpose |
+| --- | --- | --- |
+| `frontend/` | Next.js 16.4 canary, React 19, TypeScript, Tailwind CSS | Web music player and server-side integration with the backend |
+| `backend/gateway/` | Spring Boot 4.1.2, Spring Cloud Gateway MVC | Public API routing, JWT validation, rate limiting, retries, and circuit breakers |
+| `backend/auth_service/` | Spring Boot 4.1.1, Spring Security, JJWT | Accounts, login, refresh/logout, email verification, password reset, RBAC, and JWKS |
+| `backend/user_service/` | Spring Boot 4.1.1, MariaDB, Kafka, MinIO | Profiles, settings, avatars, follows, and user-related events |
+| `backend/content_service/` | Spring Boot 4.0.0, MariaDB, Redis, Kafka, MinIO | Tracks, albums, artists, genres, playlists, library, search, discovery, uploads, and streaming |
+| `backend/notification_service/` | Spring Boot 4.1.1, MariaDB, Kafka, Redis | Email and in-app notifications |
+| `backend/core/` | Spring Boot library | Shared JAR published for use across services |
+| `docker/` | Docker Compose, MariaDB, Redis, Kafka, MinIO, Mailpit | Local infrastructure and service definitions |
+| `device/` | Reserved | Embedded or ESP32 client work |
 
-    Web --> Gateway
-    ESP --> Gateway
-    Gateway --> Auth
-    Gateway --> User
-    Gateway --> Notify
-    Auth --> MariaAuth
-    Auth --> Redis
-    Auth --> Kafka
-    Notify --> MariaNotify
-    Notify --> Redis
-    Notify --> Kafka
-    User --> MariaUser
-    User --> Redis
-    User --> Kafka
-    User <--> MinIO
-    Auth -.-> Core
-    Notify -.-> Core
-    User -.-> Core
-```
+## Implemented backend capabilities
 
-### Backend modules
+### Authentication
 
-| Module | Responsibility |
-| --- | --- |
-| `backend/gateway` | Public API entry point, routing, JWT validation, CORS, rate limiting, retries, circuit breakers, and health endpoints |
-| `backend/auth_service` | Registration, login, refresh and logout, password recovery, email verification, JWT signing/JWKS, RBAC, service tokens, and admin user operations |
-| `backend/user_service` | User profiles, settings, avatars, follows, and follow-related outbox events; integration with the default stack is in progress |
-| `backend/notification_service` | Email notifications, in-app inbox, Server-Sent Events, delivery logs, templates, resend operations, and dead-letter replay |
-| `backend/core` | Shared Spring Boot library containing common web, validation, JPA, observability, and utility dependencies |
-| `device/` | Reserved for the ESP32/embedded player implementation |
-| `frontend/` | Next.js music player with playlists, favorites, genres, search, authentication, and audio playback UI |
+- Registration and login
+- Access and refresh tokens
+- Logout and logout-all
+- Email verification and password reset
+- RS256 signing with a JWKS endpoint
+- Role and permission administration
+- Service tokens and token introspection
 
-### Infrastructure
+### Users
 
-- **MariaDB** stores service-owned relational data.
-- **Redis** provides caching and short-lived state.
-- **Kafka** transports asynchronous notification events.
-- **MinIO** provides S3-compatible object storage for future audio and artwork
-  delivery.
-- **Mailpit** captures email locally without sending messages to real
-  recipients.
+- User profile and settings
+- Avatar upload through MinIO presigned URLs
+- Follow and unfollow operations
+- Follower and following lists
 
-## Implemented capabilities
+### Content
 
-### Authentication and security
-
-- User registration, login, refresh-token rotation, logout, and logout-all.
-- Email verification and password reset workflows.
-- RS256 JWT access tokens with a JWKS endpoint.
-- Role and permission management.
-- Service-to-service token issuance and token introspection.
-- Gateway-level JWT issuer, audience, role, CORS, and request-size controls.
-- Per-client rate limiting for authentication and API routes.
+- Track, album, artist, and genre catalog
+- Track lyrics and credits
+- Public discovery, popular/trending data, and search
+- Likes and saved albums
+- Play history and play counters
+- Playlists and playlist track ordering
+- Artist studio uploads and publishing
+- Presigned audio and cover upload URLs
+- Short-lived presigned streaming URLs
+- Content reports and administrative moderation
 
 ### Notifications
 
-- Kafka-backed notification commands.
-- Localized email templates for verification and password workflows.
-- Persistent in-app notification inbox.
-- Real-time notification streaming.
-- Administrative delivery logs, resend support, and dead-letter replay.
+- Kafka-based notification commands
+- Email and in-app notification delivery
+- Redis-backed notification state
+- Notification inbox and delivery-related administration
 
-### Web player
+## Frontend capabilities
 
-The frontend in [`frontend/`](frontend/) is an actively developed Next.js
-application. It includes the home page, genre and search views, library,
-favorites, playlists, authentication screens, responsive navigation, themes,
-and a persistent audio player. It currently uses PostgreSQL through Prisma and
-can also be configured for SQLite during local development.
+The Next.js frontend includes:
 
-### Planned streaming workflows
+- Authentication screens
+- Search and genre views
+- Track discovery and favorites
+- Album and playlist views
+- Playlist creation and track management
+- Listening history
+- User profile views
+- Responsive desktop/mobile navigation
+- Theme selection
+- Persistent audio playback
 
-The target media workflow is direct-to-object-storage delivery:
+Frontend API calls are server-side and use `BACKEND_URL`
+(default: `http://localhost:8080`) through `frontend/lib/backend.ts`.
+There is no Prisma database setup required for the current frontend.
 
-1. A client requests playback authorization for a track.
-2. The streaming service generates a short-lived MinIO/S3 presigned URL.
-3. The web client or ESP32 downloads audio directly from object storage.
-4. HTTP range requests allow seeking and bounded-memory playback.
+## Architecture
 
-The backend should not proxy complete audio files through the JVM. On the
-ESP32, playback is intended to use small chunks (for example, 32 KiB) while
-audio is decoded and sent to an I2S DAC.
+```mermaid
+flowchart LR
+    Browser[Next.js web player]
+    Gateway[API Gateway]
+    Auth[Auth Service]
+    User[User Service]
+    Content[Content Service]
+    Notify[Notification Service]
+    MariaDB[(MariaDB)]
+    Redis[(Redis)]
+    Kafka[(Kafka)]
+    MinIO[(MinIO)]
+    Mailpit[(Mailpit)]
 
-## Technology stack
+    Browser --> Gateway
+    Gateway --> Auth
+    Gateway --> User
+    Gateway --> Content
+    Gateway --> Notify
+    Auth --> MariaDB
+    User --> MariaDB
+    Content --> MariaDB
+    Notify --> MariaDB
+    Auth --> Redis
+    User --> Redis
+    Content --> Redis
+    Notify --> Redis
+    Auth --> Kafka
+    User --> Kafka
+    Content --> Kafka
+    Notify --> Kafka
+    User --> MinIO
+    Content --> MinIO
+    Notify --> Mailpit
+```
 
-- Java 21
-- Spring Boot 4.1.x
-- Spring Security and OAuth2 Resource Server
-- Spring Data JPA
-- MariaDB 11.4
-- Redis 7.4
-- Apache Kafka 3.9
-- MinIO
-- Docker Compose
-- Maven
-- Next.js 16.4 canary, React 19, TypeScript, Tailwind CSS, and Prisma 7
-- ESP-IDF/C++ (planned embedded client)
+The public gateway routes are:
+
+| Gateway path | Upstream |
+| --- | --- |
+| `/api/auth/**` | Auth service |
+| `/api/users/**` | User service |
+| `/api/content/**` | Content service |
+| `/api/notifications/**` | Notification service |
+| `/api/notification/**` | Notification service alias |
+
+The gateway configuration and service controllers should be kept in sync,
+especially route prefixes. API integration is still under active development.
 
 ## Prerequisites
 
-- Docker Desktop with the Linux container engine enabled
-- Docker Compose v2
-- Java 21 and Maven, if running services outside Docker
-- Node.js and pnpm 10, if running the frontend
-- OpenSSL, if generating stable local JWT signing keys
+- Docker Desktop with Docker Compose v2
+- Java 21
+- Maven Wrapper included in each backend module
+- Node.js
+- pnpm 10
+- OpenSSL for generating stable local RSA signing keys
 
-## Quick start with Docker Compose
+## Local environment setup
 
-The recommended local setup is documented in
-[`docker/DOCKER_SETUP.md`](docker/DOCKER_SETUP.md).
-
-From PowerShell:
+Run Compose commands from `docker/`:
 
 ```powershell
 cd D:\HUST\after_uni\BitRhythm\docker
 
+Copy-Item .\env\shared.env.example .\env\shared.env
+Copy-Item .\env\redis.env.example .\env\redis.env
+Copy-Item .\env\minio.env.example .\env\minio.env
 Copy-Item .\env\auth.env.example .\env\auth.env
 Copy-Item .\env\gateway.env.example .\env\gateway.env
-Copy-Item .\env\minio.env.example .\env\minio.env
+Copy-Item .\env\user.env.example .\env\user.env
+Copy-Item .\env\content.env.example .\env\content.env
 Copy-Item .\env\notification.env.example .\env\notification.env
-Copy-Item .\env\redis.env.example .\env\redis.env
-Copy-Item .\env\shared.env.example .\env\shared.env
 Copy-Item .\env\.env.example .\env\.env
+```
 
-docker compose --env-file .\env\.env -f .\docker-compose.yml config
-docker compose --env-file .\env\.env -f .\docker-compose.yml up -d --build
+Edit copied files and replace every `change-me-*` value. Never commit real
+credentials or private JWT keys.
+
+Keep these values consistent:
+
+- `auth.env:DB_PASSWORD` matches `auth.env:MARIADB_PASSWORD`
+- `TOKEN_ISSUER` matches the JWT issuer used by validating services
+- `shared.env:INTERNAL_API_KEY` is the same header key used across services
+- Content and user MinIO credentials match `minio.env`
+
+Leaving `JWT_PRIVATE_KEY` and `JWT_PUBLIC_KEY` empty in `auth.env` enables an
+ephemeral local key pair. A restart of the auth service invalidates existing
+tokens.
+
+## Docker Compose
+
+`docker/docker-compose.yml` is the repository's recommended entrypoint. Its
+current includes are:
+
+- `docker-compose.common.yml`
+- `docker-compose.auth.yml`
+- `docker-compose.user.yml`
+- `docker-compose.content.yml`
+- `docker-compose.notification.yml`
+- `docker-compose.gateway.yml`
+
+You can inspect the merge explicitly:
+
+```powershell
+cd D:\HUST\after_uni\BitRhythm\docker
+
+docker compose `
+  --env-file .\env\.env `
+  -f .\docker-compose.common.yml `
+  -f .\docker-compose.auth.yml `
+  -f .\docker-compose.user.yml `
+  -f .\docker-compose.content.yml `
+  -f .\docker-compose.notification.yml `
+  -f .\docker-compose.gateway.yml `
+  config
+```
+
+The main entrypoint remains available for infrastructure-focused development:
+
+```powershell
+docker compose --env-file .\env\.env -f .\docker-compose.yml up -d
 docker compose --env-file .\env\.env -f .\docker-compose.yml ps
 ```
 
-Before starting the stack, replace every `change-me-*` value in the copied
-environment files. Keep database credentials, JWT issuer values, JWT keys, and
-`INTERNAL_API_KEY` consistent across services. Never commit populated
-environment files or private keys.
-
-### Local endpoints
-
-| Component | Address |
-| --- | --- |
-| API Gateway | http://localhost:8080 |
-| Auth Service | http://localhost:8081 |
-| Notification Service | http://localhost:8084 |
-| Mailpit inbox | http://localhost:8025 |
-| MinIO API | http://localhost:9000 |
-| MinIO console | http://localhost:9001 |
-| Redis | `localhost:6379` |
-| Kafka external listener | `localhost:9094` |
-| Auth MariaDB | `localhost:3307` |
-| Notification MariaDB | `localhost:3308` |
-
-Health endpoints include:
-
-```text
-GET http://localhost:8080/health/liveness
-GET http://localhost:8080/health/readiness
-GET http://localhost:8081/health/live
-GET http://localhost:8081/health/ready
-GET http://localhost:8084/health/live
-GET http://localhost:8084/health/ready
-```
-
-## Building and testing
-
-Each backend service is an independent Maven project:
+To start or stop a named service:
 
 ```powershell
-cd D:\HUST\after_uni\BitRhythm\backend\core
-.\mvnw.cmd test
+docker compose --env-file .\env\.env -f .\docker-compose.yml stop
+docker compose --env-file .\env\.env -f .\docker-compose.yml down
+```
 
+See [`docker/DOCKER_SETUP.md`](docker/DOCKER_SETUP.md) for environment,
+ports, health checks, persistence, and reset behavior.
+
+## Running services with Maven
+
+The backend modules are independent Maven projects. Java 21 is required.
+
+```powershell
 cd D:\HUST\after_uni\BitRhythm\backend\auth_service
-.\mvnw.cmd test
-
-cd D:\HUST\after_uni\BitRhythm\backend\notification_service
-.\mvnw.cmd test
-
-cd D:\HUST\after_uni\BitRhythm\backend\user_service
-.\mvnw.cmd test
+.\mvnw.cmd spring-boot:run
 
 cd D:\HUST\after_uni\BitRhythm\backend\gateway
+.\mvnw.cmd spring-boot:run
+
+cd D:\HUST\after_uni\BitRhythm\backend\user_service
+.\mvnw.cmd spring-boot:run
+
+cd D:\HUST\after_uni\BitRhythm\backend\content_service
+.\mvnw.cmd spring-boot:run
+
+cd D:\HUST\after_uni\BitRhythm\backend\notification_service
+.\mvnw.cmd spring-boot:run
+```
+
+Run tests with:
+
+```powershell
+cd D:\HUST\after_uni\BitRhythm\backend\<module>
 .\mvnw.cmd test
 ```
 
-Build an individual executable service with:
-
-```powershell
-.\mvnw.cmd clean package
-```
-
-The `core` module is a plain library JAR and is not a standalone service.
-
-## API overview
-
-The gateway exposes the public API under these route groups:
-
-| Route group | Purpose |
-| --- | --- |
-| `/api/auth/**` | Authentication, account recovery, and verification |
-| `/api/user/**` | User-facing service routes |
-| `/api/admin/**` | Administrative operations |
-| `/api/roles/**` and `/api/permissions/**` | RBAC management |
-| `/api/token/**` | Service token operations |
-| `/api/notifications/**` | Notification inbox and real-time stream |
-
-Service-only endpoints such as JWKS, token introspection, and internal
-notification publishing should not be exposed directly to public clients.
+Replace `<module>` with `core`, `auth_service`, `gateway`, `user_service`,
+`content_service`, or `notification_service`.
 
 ## Running the frontend
 
-The frontend has its own setup and database workflow. See
-[`frontend/README.md`](frontend/README.md) for the full feature and testing
-documentation.
+Create `frontend/.env.local`:
 
-From PowerShell:
+```dotenv
+BACKEND_URL=http://localhost:8080
+```
+
+Then run:
 
 ```powershell
 cd D:\HUST\after_uni\BitRhythm\frontend
 pnpm install
-pnpm prisma.push
-pnpm prisma.seed
 pnpm dev
 ```
 
-Set `DATABASE_URL` in `frontend\.env.local` before running Prisma commands.
-The frontend's local development database is separate from the backend
-service databases.
+The frontend is served by Next.js on `http://localhost:3000`.
 
-## User service status
+Available commands:
 
-The user service contains the first-stage profile, settings, avatar, and follow
-features. Its standalone setup and integration notes are documented in
-[`backend/user_service/README.md`](backend/user_service/README.md). The default
-Compose stack currently starts the gateway, auth service, notification
-service, and shared infrastructure; user-service integration is still being
-completed.
-
-## Repository layout
-
-```text
-BitRhythm/
-├── backend/
-│   ├── auth_service/          # Authentication and authorization service
-│   ├── core/                  # Shared Java library
-│   ├── gateway/               # Public API gateway
-│   ├── notification_service/  # Email and in-app notifications
-│   └── user_service/          # Profiles, settings, avatars, and follows
-├── device/                    # Planned ESP32 player
-├── docker/                    # Compose files, environment examples, and data
-├── frontend/                  # Next.js web player
-├── jitpack.yml                # Shared core publication configuration
-└── README.md
+```powershell
+pnpm dev
+pnpm build
+pnpm start
+pnpm lint
+pnpm test:e2e
 ```
 
-## Development notes
+Playwright browser dependencies may need to be installed before the first
+end-to-end run:
 
-- Containers communicate using Compose service names, not host loopback
-  addresses. For example, services use `kafka:9092` and `redis:6379`.
-- Empty JWT key values enable an ephemeral key pair for local development only;
-  tokens become invalid after an auth-service restart.
-- The default Compose stack persists database, Kafka, Redis, and MinIO data.
-- `docker compose down -v` permanently removes named-volume data. Use it only
-  when a full local reset is intended.
-- Replace Mailpit with a real SMTP relay before using the notification service
-  outside local development.
+```powershell
+pnpm exec playwright install
+```
 
-## Roadmap
+## Default local endpoints
 
-- Add the music catalog domain: artists, albums, songs, metadata, and artwork.
-- Add MinIO upload management and presigned playback URL generation.
-- Connect the frontend player to backend catalog, playlist, favorite, and
-  playback APIs.
-- Complete user-service integration with the default Compose stack.
-- Implement ESP32 device pairing, range-based streaming, decoding, and I2S
-  output.
-- Add production deployment, secret management, migrations, and scalable
-  observability.
+| Component | URL |
+| --- | --- |
+| Frontend | http://localhost:3000 |
+| API gateway | http://localhost:8080 |
+| Auth service | http://localhost:8081 |
+| User service | http://localhost:8082 |
+| Content service | http://localhost:8083 |
+| Notification service | http://localhost:8084 |
+| Mailpit | http://localhost:8025 |
+| MinIO API | http://localhost:9000 |
+| MinIO console | http://localhost:9001 |
+| Redis | localhost:6379 |
+| Kafka external listener | localhost:9094 |
+
+## Storage and reset behavior
+
+Docker Compose persists database, Kafka, Redis, and MinIO state. Removing
+containers does not remove named volumes. To perform a full local reset:
+
+```powershell
+docker compose --env-file .\env\.env -f .\docker-compose.yml down -v
+```
+
+`down -v` permanently deletes named-volume data. The local `docker/minio_data`
+directory is not removed by this command.
+
+## Development status
+
+- The auth, user, content, notification, and gateway services contain substantial
+  implementation and test code.
+- Docker service definitions exist for all backend modules.
+- The default `docker-compose.yml` currently includes only common infrastructure
+  and the auth database.
+- Full-stack Compose startup still requires the compose definitions and
+  environment variables to be aligned.
+- The ESP32 or embedded player area is reserved but not implemented.
+- Frontend routes and gateway route prefixes are still under integration.
 
 ## License
 
-The frontend is licensed under the [MIT License](frontend/LICENSE). No license
-has been declared for the backend and repository root yet.
+The frontend is licensed under the [MIT License](frontend/LICENSE). A license
+has not been declared for the backend or repository root.

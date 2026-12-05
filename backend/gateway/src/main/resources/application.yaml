@@ -19,15 +19,26 @@ spring:
           issuer-uri: ${JWT_ISSUER:http://localhost:8081}
           # Optional: set when auth-service puts an `aud` claim in tokens (comma separated).
           audiences: ${JWT_AUDIENCES:api-gateway}
+
+  http:
+    client:
+      imperative:
+        connect-timeout: ${GATEWAY_CONNECT_TIMEOUT:2s}
+        read-timeout: ${GATEWAY_READ_TIMEOUT:1s}
+
   cloud:
     gateway:
+      mvc:
+        http-client:
+          connect-timeout: ${GATEWAY_CONNECT_TIMEOUT:2s}
+          read-timeout: ${GATEWAY_READ_TIMEOUT:1s}
       server:
         webmvc:
           # Global upstream timeouts (Gateway MVC has no per-route timeout). Verify the property names
           # with the timeout test in the checklist: upstream sleeping 20s must give 504 after ~15s.
           http-client:
             connect-timeout: ${GATEWAY_CONNECT_TIMEOUT:2s}
-            read-timeout: ${GATEWAY_READ_TIMEOUT:15s}
+            read-timeout: ${GATEWAY_READ_TIMEOUT:1s}
           routes:
             - id: auth-service
               uri: ${AUTH_SERVICE_URL:http://localhost:8081}

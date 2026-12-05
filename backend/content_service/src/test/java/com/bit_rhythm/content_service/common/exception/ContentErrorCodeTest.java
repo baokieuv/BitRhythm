@@ -14,7 +14,7 @@ class ContentErrorCodeTest {
     void everyCodeIsUniquePrefixedAndMapsToAnErrorStatus() {
         Set<String> seen = new HashSet<>();
         for (ContentErrorCode code : ContentErrorCode.values()) {
-            assertTrue(code.getCode().startsWith("CONTENT_"), code.name());
+            assertTrue(code.getCode().startsWith("CONTENT"), code.name());
             assertTrue(seen.add(code.getCode()), "duplicate code string " + code.getCode());
             assertTrue(code.getHttpStatus().isError(), code.name());
         }

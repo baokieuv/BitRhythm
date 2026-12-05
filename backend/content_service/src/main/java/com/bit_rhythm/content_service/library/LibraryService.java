@@ -58,9 +58,13 @@ public class LibraryService {
     /** Like a track. Idempotent; the like row and the counter change in ONE transaction. */
     public void likeTrack(Long userId, Long trackId) {
 
-        trackRepository.findById(trackId)
-                .filter(track -> track.getStatus() == ContentStatus.PUBLISHED)
+        Track track = trackRepository.findById(trackId)
+                .filter(t -> t.getStatus() == ContentStatus.PUBLISHED)
                 .orElseThrow(() -> new ContentException(ContentErrorCode.TRACK_NOT_FOUND));
+
+        if (trackService.isHiddenByBlock(track, userId)) {   // the artist blocked this user
+            throw new ContentException(ContentErrorCode.TRACK_NOT_FOUND);
+        }
 
         if (trackLikeRepository.existsByUserIdAndTrackId(userId, trackId)) {
             return;
@@ -136,9 +140,13 @@ public class LibraryService {
     /** Save an album. Idempotent; the unique key settles concurrent requests (no counter here). */
     public void saveAlbum(Long userId, Long albumId) {
 
-        albumRepository.findById(albumId)
-                .filter(album -> album.getStatus() == ContentStatus.PUBLISHED)
+        Album album = albumRepository.findById(albumId)
+                .filter(a -> a.getStatus() == ContentStatus.PUBLISHED)
                 .orElseThrow(() -> new ContentException(ContentErrorCode.ALBUM_NOT_FOUND));
+
+        if (albumService.isHiddenByBlock(album, userId)) {   // the artist blocked this user
+            throw new ContentException(ContentErrorCode.ALBUM_NOT_FOUND);
+        }
 
         if (savedAlbumRepository.existsByUserIdAndAlbumId(userId, albumId)) {
             return;

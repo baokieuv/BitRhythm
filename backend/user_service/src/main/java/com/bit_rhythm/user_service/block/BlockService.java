@@ -51,6 +51,9 @@ public class BlockService {
         profileRepository.findByUserIdAndIsDeleted(blockedId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                 .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
 
+        profileRepository.findByUserIdAndIsDeleted(blockerId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+                .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
+
         if (blockRepository.existsByBlockerIdAndBlockedId(blockerId, blockedId)) {
             return; // already blocked, do nothing
         }
@@ -70,8 +73,10 @@ public class BlockService {
     /** BlockRepository.deletePair. Follows are NOT restored. */
     @Transactional
     public void unblock(Long blockerId, Long blockedId) {
-        eventPublisher.publishUserBlockedEvent(blockerId, blockedId, false);
-        blockRepository.deletePair(blockerId, blockedId);
+        if (blockRepository.deletePair(blockerId, blockedId) > 0) {
+            // If the pair was successfully deleted, publish the unblock event
+            eventPublisher.publishUserBlockedEvent(blockerId, blockedId, false);
+        }
     }
 
     /** The users blocked by blockerId, most recent first. A blocked user whose profile no longer exists is left out. */

@@ -13,7 +13,7 @@ public class UserEventListener {
     private final BlockService blockService;
     private final ObjectMapper objectMapper;
 
-    @KafkaListener(topics = "${user.topics.user-events}")
+    @KafkaListener(topics = "${content.topics.user-events}")
     public void onEvent(String json) {
         BlockEvent event;
 

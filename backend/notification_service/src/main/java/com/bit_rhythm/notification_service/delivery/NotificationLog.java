@@ -66,7 +66,7 @@ public class NotificationLog extends BaseEntity {
     @Column(name = "error_code")
     private String errorCode;
 
-    @Column(name = "error_message", length = 500)
+    @Column(name = "error_message", length = 512)
     private String errorMessage;
 
     /** JSON of the NotificationRequest while not SENT (needed to re-send); cleared after a successful delivery. */

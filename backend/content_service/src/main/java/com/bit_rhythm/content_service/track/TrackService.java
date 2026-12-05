@@ -23,7 +23,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -63,11 +65,11 @@ public class TrackService {
             throw new ContentException(ContentErrorCode.TRACK_NOT_FOUND);
         }
 
-        if (ownerUserId != null && blockRepository.existsByBlockerIdAndBlockedId(viewerId, ownerUserId)) {
+        if (!isOwner && isBlockedBy(ownerUserId, viewerId)) {
             throw new ContentException(ContentErrorCode.TRACK_NOT_FOUND);
         }
 
-        return toResponses(List.of(track), viewerId).getFirst();
+        return build(List.of(track), viewerId, false).getFirst();   // the block was just checked: no second lookup
     }
 
     /** New releases, optionally of one genre (genreId null = all). Keyset pagination by id, newest first. */
@@ -90,7 +92,7 @@ public class TrackService {
         Artist artist = artistRepository.findById(artistId).orElseThrow(
                 () -> new ContentException(ContentErrorCode.ARTIST_NOT_FOUND));
 
-        if (blockRepository.existsByBlockerIdAndBlockedId(viewerId, artist.getOwnerUserId())) {
+        if (isBlockedBy(artist.getOwnerUserId(), viewerId)) {
             throw new ContentException(ContentErrorCode.ARTIST_NOT_FOUND);
         }
 
@@ -114,7 +116,7 @@ public class TrackService {
             throw new ContentException(ContentErrorCode.ALBUM_NOT_FOUND);
         }
 
-        if (ownerUserId != null && blockRepository.existsByBlockerIdAndBlockedId(viewerId, ownerUserId)) {
+        if (!isOwner && isBlockedBy(ownerUserId, viewerId)) {
             throw new ContentException(ContentErrorCode.ALBUM_NOT_FOUND);
         }
 
@@ -141,11 +143,20 @@ public class TrackService {
             throw new ContentException(ContentErrorCode.TRACK_NOT_FOUND);
         }
 
-        if (ownerUserId != null && blockRepository.existsByBlockerIdAndBlockedId(viewerId, ownerUserId)) {
+        if (!isOwner && isBlockedBy(ownerUserId, viewerId)) {
             throw new ContentException(ContentErrorCode.TRACK_NOT_FOUND);
         }
 
         return track;
+    }
+
+    /**
+     * true when the artist of the track blocked the viewer: the viewer must not see, play, like or add that track anywhere.
+     * The owner of the track is never blocked from their own track; a null viewer (admin) is never blocked.
+     */
+    public boolean isHiddenByBlock(Track track, Long viewerId) {
+        Long ownerUserId = artistRepository.findById(track.getArtistId()).map(Artist::getOwnerUserId).orElse(null);
+        return isBlockedBy(ownerUserId, viewerId);
     }
 
     /**
@@ -154,18 +165,44 @@ public class TrackService {
      * Order of the input is preserved.
      */
     public List<TrackResponse> toResponses(List<Track> tracks, Long viewerId) {
+        return build(tracks, viewerId, true);
+    }
 
-        if (tracks == null || tracks.isEmpty()) {
+    /**
+     * The tracks of artists who blocked the viewer are left out of every list (so a page can be shorter than asked; cursors are not
+     * affected because they come from the rows read, not from the rows returned). One extra query for the whole page, and none when
+     * every track belongs to the viewer or there is no viewer (admin).
+     */
+    private List<TrackResponse> build(List<Track> allTracks, Long viewerId, boolean hideBlocked) {
+
+        if (allTracks == null || allTracks.isEmpty()) {
             return Collections.emptyList();
         }
 
+        List<Track> tracks = allTracks;
+        Set<Long> allArtistIds = ids(allTracks, Track::getArtistId);
+
+        Map<Long, Artist> artists = artistRepository.findByIdIn(allArtistIds).stream()
+                .collect(Collectors.toMap(Artist::getId, Function.identity(), (a, b) -> a));
+
+        if (hideBlocked && viewerId != null) {
+            Set<Long> blockers = ownersWhoBlocked(viewerId, artists.values());
+            if (!blockers.isEmpty()) {
+                tracks = allTracks.stream()
+                        .filter(t -> {
+                            Artist a = artists.get(t.getArtistId());
+                            return a == null || !blockers.contains(a.getOwnerUserId());
+                        })
+                        .toList();
+                if (tracks.isEmpty()) {
+                    return Collections.emptyList();
+                }
+            }
+        }
+
         Set<Long> trackIds = ids(tracks, Track::getId);
-        Set<Long> artistIds = ids(tracks, Track::getArtistId);
         Set<Long> albumIds = ids(tracks, Track::getAlbumId);
         Set<Long> genreIds = ids(tracks, Track::getGenreId);
-
-        Map<Long, Artist> artists = artistRepository.findByIdIn(artistIds).stream()
-                .collect(Collectors.toMap(Artist::getId, Function.identity(), (a, b) -> a));
 
         Map<Long, Album> albums = albumIds.isEmpty() ? Map.of() : albumRepository.findByIdIn(albumIds).stream()
                 .collect(Collectors.toMap(Album::getId, Function.identity(), (a, b) -> a));
@@ -191,6 +228,22 @@ public class TrackService {
     }
 
     // ---------------------------------------------------------------------------------------------------------------
+
+    /** true when blockerUserId (the owner of the content) blocked viewerId. Same user or null on either side: never blocked. */
+    private boolean isBlockedBy(Long blockerUserId, Long viewerId) {
+        return blockerUserId != null && viewerId != null && !blockerUserId.equals(viewerId)
+                && blockRepository.existsByBlockerIdAndBlockedId(blockerUserId, viewerId);
+    }
+
+    /** Owners (user ids) among these artists who blocked the viewer; the viewer's own artist page is skipped. ONE query. */
+    private Set<Long> ownersWhoBlocked(Long viewerId, Collection<Artist> artists) {
+        List<Long> ownerIds = artists.stream().map(Artist::getOwnerUserId)
+                .filter(id -> id != null && !id.equals(viewerId)).distinct().toList();
+        if (ownerIds.isEmpty()) {
+            return Set.of();
+        }
+        return new HashSet<>(blockRepository.findBlockerIdsAmong(viewerId, ownerIds));
+    }
 
     private int clampSize(int size) {
         return Paging.clampSize(size, properties.pagination().maxPageSize());

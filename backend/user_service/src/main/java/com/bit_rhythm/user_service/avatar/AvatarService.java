@@ -117,9 +117,10 @@ public class AvatarService {
                 .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
 
         if (profile.getAvatarKey() != null) {
+            String previousKey = profile.getAvatarKey();
             profile.setAvatarKey(null);
             profileRepository.save(profile);
-            storageClient.delete(profile.getAvatarKey());
+            storageClient.delete(previousKey);
         }
 
         return ProfileResponse.from(profile, null);

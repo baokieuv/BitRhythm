@@ -49,9 +49,13 @@ public class PlayService {
             return;
         }
 
-        trackRepository.findByIdAndIsDeleted(trackId, NOT_DELETED)
-                .filter(track -> track.getStatus() == ContentStatus.PUBLISHED)
+        Track track = trackRepository.findByIdAndIsDeleted(trackId, NOT_DELETED)
+                .filter(t -> t.getStatus() == ContentStatus.PUBLISHED)
                 .orElseThrow(() -> new ContentException(ContentErrorCode.TRACK_NOT_FOUND));
+
+        if (trackService.isHiddenByBlock(track, userId)) {   // the artist blocked this user: no play, no history, no counter
+            throw new ContentException(ContentErrorCode.TRACK_NOT_FOUND);
+        }
 
         try {
             if (!playCounter.markFirstPlayInWindow(userId, trackId)) {

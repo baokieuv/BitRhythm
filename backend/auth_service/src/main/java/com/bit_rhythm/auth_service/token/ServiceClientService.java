@@ -6,6 +6,7 @@ import com.bit_rhythm.auth_service.common.util.ScopeUtils;
 import com.bit_rhythm.auth_service.rbac.Permission;
 import com.bit_rhythm.auth_service.rbac.PermissionRepository;
 import com.bit_rhythm.auth_service.token.dto.response.CreatedClient;
+import com.bit_rhythm.auth_service.token.dto.response.ServiceClientResponse;
 import com.bit_rhythm.core.common.CommonEnums;
 import com.bit_rhythm.core.exception.ApiException;
 import lombok.RequiredArgsConstructor;
@@ -37,7 +38,7 @@ public class ServiceClientService {
         String secret = generateSecret();
         String secretHash = passwordEncoder.encode(secret);
 
-        Set<Permission> permissions = permissionRepository.findAllByNameInIgnoreCaseAndIsDeleted(request.scopes(), CommonEnums.DeletedStatus.NOT_DELETED.getCode());
+        Set<Permission> permissions = permissionRepository.findAllByNameInIgnoreCase(request.scopes());
 
         ServiceClient client = ServiceClient.builder()
                 .clientId(request.clientId())
@@ -51,8 +52,10 @@ public class ServiceClientService {
         return new CreatedClient(request.clientId(), secret);
     }
 
-    public List<ServiceClient> searchServiceClients() {
-        return serviceClientRepository.findAllByIsDeleted(CommonEnums.DeletedStatus.NOT_DELETED.getCode());
+    public List<ServiceClientResponse> searchServiceClients() {
+        return serviceClientRepository.findAllByIsDeleted(CommonEnums.DeletedStatus.NOT_DELETED.getCode()).stream()
+                .map(ServiceClientResponse::from)
+                .collect(java.util.stream.Collectors.toList());
     }
 
     @Transactional

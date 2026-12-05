@@ -31,14 +31,12 @@ public class UserService {
     public User register(RegisterRequest request) {
         String username = request.username().trim();
         String email = request.email().trim().toLowerCase(Locale.ROOT);
-        if (userRepository.existsByEmailIgnoreCase(email)) {
+        if (userRepository.existsByEmailIgnoreCaseAndIsDeleted(email, CommonEnums.DeletedStatus.NOT_DELETED.getCode())) {
             throw new AuthException(AuthCode.USER_ALREADY_EXISTS);
         }
 
         HashSet<Role> roles = new HashSet<>();
-        roleRepository.findByNameIgnoreCaseAndIsDeleted(
-                "USER",
-                CommonEnums.DeletedStatus.NOT_DELETED.getCode()).ifPresent(roles::add);
+        roleRepository.findByNameIgnoreCase("USER").ifPresent(roles::add);
 
         User user = User.builder()
                 .username(username)

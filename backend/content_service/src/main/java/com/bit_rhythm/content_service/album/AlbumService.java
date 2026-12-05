@@ -62,7 +62,7 @@ public class AlbumService {
             throw new ContentException(ContentErrorCode.ALBUM_NOT_FOUND, "id " + albumId);
         }
 
-        if (!isOwner && viewerId != null && blockRepository.existsByBlockerIdAndBlockedId(viewerId, artist.getOwnerUserId())) {
+        if (!isOwner && isBlockedBy(artist.getOwnerUserId(), viewerId)) {
             throw new ContentException(ContentErrorCode.ALBUM_NOT_FOUND, "id " + albumId);
         }
 
@@ -87,7 +87,7 @@ public class AlbumService {
         Artist artist = artistRepository.findById(artistId)
                 .orElseThrow(() -> new ContentException(ContentErrorCode.ARTIST_NOT_FOUND, "id " + artistId));
 
-        if (viewerId != null && blockRepository.existsByBlockerIdAndBlockedId(viewerId, artist.getOwnerUserId())) {
+        if (isBlockedBy(artist.getOwnerUserId(), viewerId)) {
             throw new ContentException(ContentErrorCode.ARTIST_NOT_FOUND, "id " + artistId);
         }
 
@@ -114,6 +114,9 @@ public class AlbumService {
         Map<Long, Artist> artists = artistRepository.findByIdIn(artistIds).stream()
                 .collect(Collectors.toMap(Artist::getId, Function.identity(), (a, b) -> a));
 
+        // albums of artists who blocked the viewer are left out (one query for the page; none for admin or the viewer's own albums)
+        Set<Long> blockers = ownersWhoBlocked(viewerId, artists.values());
+
         Set<Long> savedIds = viewerId == null ? Set.of()
                 : savedAlbumRepository.findByUserIdAndAlbumIdIn(viewerId, albumIds).stream()
                 .map(SavedAlbum::getAlbumId)
@@ -121,6 +124,10 @@ public class AlbumService {
 
         return albums.stream()
                 .filter(album -> {
+                    Artist artist = artists.get(album.getArtistId());
+                    if (artist != null && blockers.contains(artist.getOwnerUserId())) {
+                        return false;
+                    }
                     boolean known = artists.containsKey(album.getArtistId());
                     if (!known) {
                         log.warn("Leaving out album {}: artist {} not found", album.getId(), album.getArtistId());
@@ -140,6 +147,31 @@ public class AlbumService {
         List<Album> albums = hasMore ? fetched.subList(0, limit) : fetched;
         Long nextCursor = hasMore ? albums.getLast().getId() : null;
         return new CursorPage<>(toResponses(albums, viewerId), nextCursor);
+    }
+
+    /** true when the artist of the album blocked the viewer: the viewer can neither see nor save it. Owner and admin (null) never. */
+    public boolean isHiddenByBlock(Album album, Long viewerId) {
+        Long ownerUserId = artistRepository.findById(album.getArtistId()).map(Artist::getOwnerUserId).orElse(null);
+        return isBlockedBy(ownerUserId, viewerId);
+    }
+
+    /** true when blockerUserId (the owner of the content) blocked viewerId. Same user or null on either side: never blocked. */
+    private boolean isBlockedBy(Long blockerUserId, Long viewerId) {
+        return blockerUserId != null && viewerId != null && !blockerUserId.equals(viewerId)
+                && blockRepository.existsByBlockerIdAndBlockedId(blockerUserId, viewerId);
+    }
+
+    /** Owners (user ids) among these artists who blocked the viewer; the viewer's own artist page is skipped. ONE query. */
+    private Set<Long> ownersWhoBlocked(Long viewerId, java.util.Collection<Artist> artists) {
+        if (viewerId == null) {
+            return Set.of();
+        }
+        List<Long> ownerIds = artists.stream().map(Artist::getOwnerUserId)
+                .filter(id -> id != null && !id.equals(viewerId)).distinct().toList();
+        if (ownerIds.isEmpty()) {
+            return Set.of();
+        }
+        return new java.util.HashSet<>(blockRepository.findBlockerIdsAmong(viewerId, ownerIds));
     }
 
     private String coverUrl(Album album) {

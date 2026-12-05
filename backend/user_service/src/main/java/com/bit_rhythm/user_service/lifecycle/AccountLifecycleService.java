@@ -1,5 +1,6 @@
 package com.bit_rhythm.user_service.lifecycle;
 
+import com.bit_rhythm.core.common.CommonEnums;
 import com.bit_rhythm.user_service.avatar.storage.StorageClient;
 import com.bit_rhythm.user_service.block.BlockRepository;
 import com.bit_rhythm.user_service.common.enums.UserEventType;
@@ -73,17 +74,17 @@ public class AccountLifecycleService {
      */
     public void onUserRegistered(AuthEvent event) {
         Long userId = event.userId();
-        if (!profileRepository.existsById(userId)) {
+        if (!profileRepository.existsByUserIdAndIsDeleted(userId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())) {
             profileRepository.saveAndFlush(new UserProfile(userId, displayNameOf(event), event.email()));
         }
-        if (!settingsRepository.existsById(userId)) {
+        if (!settingsRepository.existsByUserId(userId)) {
             settingsRepository.save(new UserSettings(userId));
         }
     }
 
     /** Disabled accounts are hidden, not erased: status HIDDEN. A missing profile (never created) or a deleted one is left alone. */
     public void onUserDisabled(Long userId) {
-        profileRepository.findById(userId)
+        profileRepository.findByUserIdAndIsDeleted(userId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                 .filter(profile -> profile.getStatus() == ProfileStatus.ACTIVE)
                 .ifPresent(profile -> {
                     profile.setStatus(ProfileStatus.HIDDEN);
@@ -106,20 +107,22 @@ public class AccountLifecycleService {
         blockRepository.deleteAllOf(userId);
 
         // read the profile AFTER the bulk updates above (they clear the persistence context)
-        profileRepository.findById(userId).ifPresent(profile -> {
-            String avatarKey = profile.getAvatarKey();
-            profile.setStatus(ProfileStatus.DELETED);
-            profile.setDisplayName(DELETED_DISPLAY_NAME);
-            profile.setBio(null);
-            profile.setCountry(null);
-            profile.setAvatarKey(null);
-            profile.setVerified(false);
-            profile.setFollowerCount(0);
-            profile.setFollowingCount(0);
-            profileRepository.save(profile);
-            deleteAvatarAfterCommit(avatarKey);
-        });
-        settingsRepository.deleteById(userId);
+        profileRepository.findByUserIdAndIsDeleted(userId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
+                .ifPresent(profile -> {
+                    String avatarKey = profile.getAvatarKey();
+                    profile.setStatus(ProfileStatus.DELETED);
+                    profile.setIsDeleted(CommonEnums.DeletedStatus.DELETED.getCode());
+                    profile.setDisplayName(DELETED_DISPLAY_NAME);
+                    profile.setBio(null);
+                    profile.setCountry(null);
+                    profile.setAvatarKey(null);
+                    profile.setVerified(false);
+                    profile.setFollowerCount(0);
+                    profile.setFollowingCount(0);
+                    profileRepository.save(profile);
+                    deleteAvatarAfterCommit(avatarKey);
+                });
+        settingsRepository.deleteByUserId(userId);
     }
 
     // ------------------------------------------------------------------ internals

@@ -30,7 +30,7 @@ public class JaudiotaggerAudioMetadataReader implements AudioMetadataReader
 
         Path temp = null;
         try {
-            temp = Files.createTempFile("upload-audio-", "," + extension);
+            temp = Files.createTempFile("upload-audio-", "." + extension);
             storageClient.download(bucket, key, temp);
 
             AudioFile file = AudioFileIO.read(temp.toFile());

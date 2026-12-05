@@ -4,6 +4,7 @@ import com.bit_rhythm.content_service.album.Album;
 import com.bit_rhythm.content_service.album.AlbumRepository;
 import com.bit_rhythm.content_service.artist.Artist;
 import com.bit_rhythm.content_service.artist.ArtistRepository;
+import com.bit_rhythm.content_service.block.BlockRepository;
 import com.bit_rhythm.content_service.common.CursorPage;
 import com.bit_rhythm.content_service.common.Paging;
 import com.bit_rhythm.content_service.config.ContentProperties;
@@ -23,6 +24,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -40,12 +42,13 @@ public class SearchService {
     private final TrackRepository trackRepository;
     private final AlbumRepository albumRepository;
     private final ArtistRepository artistRepository;
+    private final BlockRepository blockRepository;
     private final StorageClient storageClient;
     private final ContentProperties properties;
 
     /** Keyset pagination by id (newest first); cursor = id of the last hit received. */
     @Transactional(readOnly = true)
-    public CursorPage<SearchHit> search(String q, SearchType type, Long cursor, int size) {
+    public CursorPage<SearchHit> search(String q, SearchType type, Long cursor, int size, Long viewerId) {
 
         String text = normalize(q);
         if (text.length() < MIN_QUERY_LENGTH) {
@@ -57,21 +60,26 @@ public class SearchService {
         Pageable pageable = PageRequest.ofSize(limit + 1);
 
         return switch (type == null ? SearchType.TRACK : type) {
-            case TRACK -> searchTracks(text, start, limit);
+            case TRACK -> searchTracks(text, start, limit, viewerId);
             case ALBUM -> {
                 List<Album> rows = albumRepository.searchPublishedByTitlePrefix(escapeLike(text), start, pageable);
-                yield page(rows, limit, Album::getId, this::albumHits);
+                yield page(rows, limit, Album::getId, albums -> withoutBlocked(albums, Album::getArtistId, viewerId), this::albumHits);
             }
             case ARTIST -> {
                 List<Artist> rows = artistRepository.searchByNamePrefix(escapeLike(text), start, pageable);
-                yield page(rows, limit, Artist::getId, this::artistHits);
+                yield page(rows, limit, Artist::getId, artists -> withoutBlockedOwners(artists, Artist::getOwnerUserId, viewerId), this::artistHits);
             }
         };
     }
 
+    /** Search without a viewer (nothing is filtered by block): only for internal use and tests; the API always passes the caller. */
+    CursorPage<SearchHit> search(String q, SearchType type, Long cursor, int size) {
+        return search(q, type, cursor, size, null);
+    }
+
     // ---------------------------------------------------------------------------------------------------------------
 
-    private CursorPage<SearchHit> searchTracks(String text, long start, int limit) {
+    private CursorPage<SearchHit> searchTracks(String text, long start, int limit, Long viewerId) {
 
         String booleanQuery = toBooleanQuery(text);
         if (booleanQuery.isEmpty()) {
@@ -79,16 +87,53 @@ public class SearchService {
         }
 
         List<Track> rows = trackRepository.searchPublished(booleanQuery, start, limit + 1);
-        return page(rows, limit, Track::getId, this::trackHits);
+        return page(rows, limit, Track::getId, tracks -> withoutBlocked(tracks, Track::getArtistId, viewerId), this::trackHits);
     }
 
     /** Page of hits from size + 1 rows: the extra row only says there is a next page and is never returned. */
     private <T> CursorPage<SearchHit> page(List<T> rows, int limit, Function<T, Long> idOf,
-                                           Function<List<T>, List<SearchHit>> toHits) {
+                                           Function<List<T>, List<T>> visible, Function<List<T>, List<SearchHit>> toHits) {
         boolean hasMore = rows.size() > limit;
         List<T> pageRows = hasMore ? rows.subList(0, limit) : rows;
-        Long nextCursor = hasMore ? idOf.apply(pageRows.getLast()) : null;
-        return new CursorPage<>(pageRows.isEmpty() ? List.of() : toHits.apply(pageRows), nextCursor);
+        Long nextCursor = hasMore ? idOf.apply(pageRows.getLast()) : null;   // from the rows READ, so hidden rows never stall paging
+        List<T> shown = pageRows.isEmpty() ? pageRows : visible.apply(pageRows);
+        return new CursorPage<>(shown.isEmpty() ? List.of() : toHits.apply(shown), nextCursor);
+    }
+
+    /** Leaves out rows (tracks, albums) whose artist blocked the viewer. Two queries for the page, none without a viewer. */
+    private <T> List<T> withoutBlocked(List<T> rows, Function<T, Long> artistIdOf, Long viewerId) {
+        if (viewerId == null || rows.isEmpty()) {
+            return rows;
+        }
+        List<Long> artistIds = rows.stream().map(artistIdOf).filter(Objects::nonNull).distinct().toList();
+        Map<Long, Long> ownerByArtist = artistRepository.findByIdIn(artistIds).stream()
+                .collect(Collectors.toMap(Artist::getId, Artist::getOwnerUserId, (a, b) -> a));
+        Set<Long> blockers = blockers(viewerId, ownerByArtist.values());
+        if (blockers.isEmpty()) {
+            return rows;
+        }
+        return rows.stream().filter(row -> !blockers.contains(ownerByArtist.get(artistIdOf.apply(row)))).toList();
+    }
+
+    /** Same for rows that carry the owner user id themselves (artists). One query, none without a viewer. */
+    private <T> List<T> withoutBlockedOwners(List<T> rows, Function<T, Long> ownerOf, Long viewerId) {
+        if (viewerId == null || rows.isEmpty()) {
+            return rows;
+        }
+        Set<Long> blockers = blockers(viewerId, rows.stream().map(ownerOf).toList());
+        if (blockers.isEmpty()) {
+            return rows;
+        }
+        return rows.stream().filter(row -> !blockers.contains(ownerOf.apply(row))).toList();
+    }
+
+    /** Which of these owners (user ids) blocked the viewer. The viewer's own content is never hidden from them. */
+    private Set<Long> blockers(Long viewerId, java.util.Collection<Long> ownerIds) {
+        List<Long> candidates = ownerIds.stream().filter(id -> id != null && !id.equals(viewerId)).distinct().toList();
+        if (candidates.isEmpty()) {
+            return Set.of();
+        }
+        return new java.util.HashSet<>(blockRepository.findBlockerIdsAmong(viewerId, candidates));
     }
 
     private List<SearchHit> trackHits(List<Track> tracks) {

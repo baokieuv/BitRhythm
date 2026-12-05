@@ -5,6 +5,7 @@ import com.bit_rhythm.user_service.artist.dto.request.ReviewRequest;
 import com.bit_rhythm.user_service.artist.dto.response.VerificationResponse;
 import com.bit_rhythm.user_service.common.exception.UserErrorCode;
 import com.bit_rhythm.user_service.common.exception.UserException;
+import com.bit_rhythm.user_service.config.UserProperties;
 import com.bit_rhythm.user_service.event.UserEventPublisher;
 import com.bit_rhythm.user_service.profile.ProfileRepository;
 import com.bit_rhythm.user_service.profile.UserProfile;
@@ -16,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 @Slf4j
 @Service
@@ -27,6 +29,7 @@ public class ArtistVerificationService {
     private final UserEventPublisher eventPublisher;
     private final AuthClient authClient;
     private final TransactionTemplate transactionTemplate;
+    private final UserProperties properties;
 
     /** Submit a new verification request for the user. */
     public VerificationResponse submit(Long userId, String message) {
@@ -63,8 +66,11 @@ public class ArtistVerificationService {
 
     /** Get all pending verification requests. */
     public List<VerificationResponse> pending(int size) {
+
+        int safeSize = getSafeSize(size);
+
         List<ArtistVerificationRequest> request = verificationRepository
-                .findByStatusOrderByIdAsc(VerificationStatus.PENDING, Pageable.ofSize(size));
+                .findByStatusOrderByIdAsc(VerificationStatus.PENDING, Pageable.ofSize(safeSize));
 
         return request.stream().map(VerificationResponse::from).toList();
     }
@@ -87,16 +93,14 @@ public class ArtistVerificationService {
             verificationRequest.setStatus(VerificationStatus.APPROVED);
             verificationRequest.setReviewedBy(adminId);
             verificationRequest.setReviewedAt(Instant.now());
-            verificationRequest.setReviewNote(request.note());
+            verificationRequest.setReviewNote(request == null ? null : request.note());
             verificationRepository.save(verificationRequest);
 
             UserProfile profile = profileRepository.findByUserIdAndIsDeleted(verificationRequest.getUserId(), CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                     .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
             profile.setVerified(true);
             profileRepository.save(profile);
-
             authClient.grantRoles(profile.getUserId(), List.of("ARTIST"));
-
             eventPublisher.publishArtistVerificationResult(profile, verificationRequest.getStatus().name(), verificationRequest.getReviewNote());
         });
 
@@ -112,17 +116,34 @@ public class ArtistVerificationService {
         UserProfile profile = profileRepository.findByUserIdAndIsDeleted(verificationRequest.getUserId(), CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                 .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
 
-        verificationRequest.setStatus(VerificationStatus.REJECTED);
-        verificationRequest.setReviewedBy(adminId);
-        verificationRequest.setReviewedAt(Instant.now());
-        verificationRequest.setReviewNote(request.note());
+        if (verificationRequest.getStatus() != VerificationStatus.PENDING) {
+            throw new UserException(UserErrorCode.VERIFICATION_NOT_PENDING);
+        }
 
         transactionTemplate.executeWithoutResult(status -> {
+            verificationRequest.setStatus(VerificationStatus.REJECTED);
+            verificationRequest.setReviewedBy(adminId);
+            verificationRequest.setReviewedAt(Instant.now());
+            verificationRequest.setReviewNote(request == null ? null : request.note());
+
             verificationRepository.save(verificationRequest);
 
             eventPublisher.publishArtistVerificationResult(profile, verificationRequest.getStatus().name(), verificationRequest.getReviewNote());
         });
 
         return VerificationResponse.from(verificationRequest);
+    }
+
+    private int getSafeSize(int size) {
+
+        int defaultMaxSize = 100; // fallback if config is missing
+        int configuredMax = Optional.ofNullable(properties)
+                .map(UserProperties::pagination)
+                .map(UserProperties.Pagination::maxPageSize)
+                .orElse(defaultMaxSize);
+
+        int maxSize = Math.max(1, configuredMax);
+
+        return Math.clamp(size, 1, maxSize);
     }
 }

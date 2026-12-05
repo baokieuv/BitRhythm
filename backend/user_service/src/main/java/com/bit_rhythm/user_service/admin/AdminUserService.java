@@ -42,6 +42,10 @@ public class AdminUserService {
         UserProfile profile = profileRepository.findByUserIdAndIsDeleted(userId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                 .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
 
+        if (profile.getStatus() == ProfileStatus.DELETED) {
+            return; // already hidden, do nothing
+        }
+
         profile.setStatus(ProfileStatus.HIDDEN);
 
         profileRepository.save(profile);
@@ -51,6 +55,10 @@ public class AdminUserService {
     public void unhide(Long userId) {
         UserProfile profile = profileRepository.findByUserIdAndIsDeleted(userId, CommonEnums.DeletedStatus.NOT_DELETED.getCode())
                 .orElseThrow(() -> new UserException(UserErrorCode.PROFILE_NOT_FOUND));
+
+        if (profile.getStatus() == ProfileStatus.DELETED) {
+            return; // already active, do nothing
+        }
 
         profile.setStatus(ProfileStatus.ACTIVE);
 
