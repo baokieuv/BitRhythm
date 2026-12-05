@@ -134,9 +134,9 @@ class TrackServiceTest {
     }
 
     @Test
-    void getTrackOfAnArtistTheViewerBlockedIsNotFound() {
+    void getTrackOfAnArtistWhoBlockedTheViewerIsNotFound() {
         stubTrack(TestData.publishedTrack(1, ARTIST_ID));
-        when(blockRepository.existsByBlockerIdAndBlockedId(VIEWER, OWNER_USER)).thenReturn(true);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(true);
 
         assertCode(ContentErrorCode.TRACK_NOT_FOUND, () -> service.get(1L, VIEWER));
     }
@@ -267,8 +267,8 @@ class TrackServiceTest {
     }
 
     @Test
-    void listByArtistTheViewerBlockedIsArtistNotFound() {
-        when(blockRepository.existsByBlockerIdAndBlockedId(VIEWER, OWNER_USER)).thenReturn(true);
+    void listByArtistWhoBlockedTheViewerIsArtistNotFound() {
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(true);
 
         assertCode(ContentErrorCode.ARTIST_NOT_FOUND, () -> service.listByArtist(ARTIST_ID, null, 20, VIEWER));
         verify(trackRepository, never()).findByArtistIdAndStatusAndIdLessThanOrderByIdDesc(any(), any(), any(), any());
@@ -317,7 +317,7 @@ class TrackServiceTest {
     @Test
     void listByAlbumOfABlockedArtistIsAlbumNotFound() {
         stubAlbum(TestData.album(7, ARTIST_ID, ContentStatus.PUBLISHED));
-        when(blockRepository.existsByBlockerIdAndBlockedId(VIEWER, OWNER_USER)).thenReturn(true);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(true);
 
         assertCode(ContentErrorCode.ALBUM_NOT_FOUND, () -> service.listByAlbum(7L, VIEWER));
     }
@@ -360,7 +360,7 @@ class TrackServiceTest {
     @Test
     void findVisibleOfABlockedArtistIsNotFound() {
         stubTrack(TestData.publishedTrack(1, ARTIST_ID));
-        when(blockRepository.existsByBlockerIdAndBlockedId(VIEWER, OWNER_USER)).thenReturn(true);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(true);
 
         assertCode(ContentErrorCode.TRACK_NOT_FOUND, () -> service.findVisible(1L, VIEWER));
     }
@@ -479,5 +479,83 @@ class TrackServiceTest {
 
         assertNull(response.albumTitle());
         assertNull(response.coverUrl());
+    }
+
+    // ------------------------------------------------------------------ block rules (the ARTIST blocks the VIEWER)
+
+    @Test
+    void aViewerWhoBlockedTheArtistStillSeesTheTrack() {
+        // only the artist's block hides content; the viewer's own block of the artist is a social setting
+        stubTrack(TestData.publishedTrack(1, ARTIST_ID));
+        when(blockRepository.existsByBlockerIdAndBlockedId(VIEWER, OWNER_USER)).thenReturn(true);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(false);
+
+        assertEquals(1L, service.get(1L, VIEWER).id());
+    }
+
+    @Test
+    void isHiddenByBlockIsTrueOnlyWhenTheArtistBlockedTheViewer() {
+        Track track = TestData.publishedTrack(1, ARTIST_ID);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(true);
+
+        assertTrue(service.isHiddenByBlock(track, VIEWER));
+        assertFalse(service.isHiddenByBlock(track, 77L));      // somebody the artist did not block
+        assertFalse(service.isHiddenByBlock(track, OWNER_USER)); // the owner is never blocked from their own track
+        assertFalse(service.isHiddenByBlock(track, null));       // admin
+    }
+
+    @Test
+    void isHiddenByBlockIsFalseWhenTheArtistRowIsMissing() {
+        Track orphan = TestData.publishedTrack(1, 555L);
+        when(artistRepository.findById(555L)).thenReturn(Optional.empty());
+
+        assertFalse(service.isHiddenByBlock(orphan, VIEWER));
+    }
+
+    @Test
+    void toResponsesLeavesOutTracksOfArtistsWhoBlockedTheViewer() {
+        Artist blocker = TestData.artist(ARTIST_ID, OWNER_USER);
+        Artist friendly = TestData.artist(11L, 43L);
+        when(artistRepository.findByIdIn(anyCollection())).thenReturn(List.of(blocker, friendly));
+        when(blockRepository.findBlockerIdsAmong(eq(VIEWER), anyCollection())).thenReturn(List.of(OWNER_USER));
+
+        List<TrackResponse> result = service.toResponses(
+                List.of(TestData.publishedTrack(1, ARTIST_ID), TestData.publishedTrack(2, 11L), TestData.publishedTrack(3, ARTIST_ID)), VIEWER);
+
+        assertEquals(List.of(2L), result.stream().map(TrackResponse::id).toList());
+    }
+
+    @Test
+    void toResponsesAskForTheBlocksOfThePageWithOneQuery() {
+        when(blockRepository.findBlockerIdsAmong(eq(VIEWER), anyCollection())).thenReturn(List.of());
+
+        service.toResponses(List.of(TestData.publishedTrack(1, ARTIST_ID), TestData.publishedTrack(2, ARTIST_ID)), VIEWER);
+
+        verify(blockRepository, times(1)).findBlockerIdsAmong(eq(VIEWER), anyCollection());
+        verify(blockRepository, never()).existsByBlockerIdAndBlockedId(any(), any());
+    }
+
+    @Test
+    void whenEveryTrackIsHiddenNothingElseIsLoaded() {
+        when(blockRepository.findBlockerIdsAmong(eq(VIEWER), anyCollection())).thenReturn(List.of(OWNER_USER));
+
+        List<TrackResponse> result = service.toResponses(List.of(TestData.publishedTrack(1, ARTIST_ID)), VIEWER);
+
+        assertTrue(result.isEmpty());
+        verifyNoInteractions(albumRepository, genreRepository, trackLikeRepository);
+    }
+
+    @Test
+    void toResponsesWithoutAViewerDoesNotFilterByBlock() {
+        service.toResponses(List.of(TestData.publishedTrack(1, ARTIST_ID)), null);
+
+        verifyNoInteractions(blockRepository);
+    }
+
+    @Test
+    void toResponsesOfTheViewersOwnTracksDoesNotLookForBlocks() {
+        service.toResponses(List.of(TestData.publishedTrack(1, ARTIST_ID)), OWNER_USER);
+
+        verifyNoInteractions(blockRepository);
     }
 }

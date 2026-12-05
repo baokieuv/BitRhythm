@@ -145,9 +145,9 @@ class AlbumServiceTest {
     }
 
     @Test
-    void getAlbumOfAnArtistTheViewerBlockedIsNotFound() {
+    void getAlbumOfAnArtistWhoBlockedTheViewerIsNotFound() {
         stubAlbum(TestData.album(1, ARTIST_ID, ContentStatus.PUBLISHED));
-        when(blockRepository.existsByBlockerIdAndBlockedId(VIEWER, OWNER_USER)).thenReturn(true);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(true);
 
         assertCode(ContentErrorCode.ALBUM_NOT_FOUND, () -> service.get(1L, VIEWER));
     }
@@ -280,8 +280,8 @@ class AlbumServiceTest {
     }
 
     @Test
-    void listByArtistTheViewerBlockedIsArtistNotFound() {
-        when(blockRepository.existsByBlockerIdAndBlockedId(VIEWER, OWNER_USER)).thenReturn(true);
+    void listByArtistWhoBlockedTheViewerIsArtistNotFound() {
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(true);
 
         assertCode(ContentErrorCode.ARTIST_NOT_FOUND, () -> service.listByArtist(ARTIST_ID, null, 20, VIEWER));
         verify(albumRepository, never()).findByArtistIdAndStatusAndIdLessThanOrderByIdDesc(any(), any(), any(), any());
@@ -350,5 +350,50 @@ class AlbumServiceTest {
         List<AlbumResponse> result = service.toResponses(input, VIEWER);
 
         assertEquals(List.of(1L, 2L), result.stream().map(AlbumResponse::id).toList());
+    }
+
+    // ------------------------------------------------------------------ block rules (the ARTIST blocks the VIEWER)
+
+    @Test
+    void aViewerWhoBlockedTheArtistStillSeesTheAlbum() {
+        stubAlbum(TestData.album(1, ARTIST_ID, ContentStatus.PUBLISHED));
+        when(blockRepository.existsByBlockerIdAndBlockedId(VIEWER, OWNER_USER)).thenReturn(true);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(false);
+
+        assertEquals(1L, service.get(1L, VIEWER).id());
+    }
+
+    @Test
+    void isHiddenByBlockIsTrueOnlyWhenTheArtistBlockedTheViewer() {
+        Album album = TestData.album(1, ARTIST_ID, ContentStatus.PUBLISHED);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER_USER, VIEWER)).thenReturn(true);
+
+        assertTrue(service.isHiddenByBlock(album, VIEWER));
+        assertFalse(service.isHiddenByBlock(album, 77L));
+        assertFalse(service.isHiddenByBlock(album, OWNER_USER));
+        assertFalse(service.isHiddenByBlock(album, null));
+    }
+
+    @Test
+    void toResponsesLeavesOutAlbumsOfArtistsWhoBlockedTheViewer() {
+        when(blockRepository.findBlockerIdsAmong(eq(VIEWER), anyCollection())).thenReturn(List.of(OWNER_USER));
+
+        assertTrue(service.toResponses(albums(1, 2), VIEWER).isEmpty());
+    }
+
+    @Test
+    void toResponsesKeepsAlbumsWhenNobodyBlockedTheViewer() {
+        when(blockRepository.findBlockerIdsAmong(eq(VIEWER), anyCollection())).thenReturn(List.of());
+
+        assertEquals(2, service.toResponses(albums(1, 2), VIEWER).size());
+        verify(blockRepository, times(1)).findBlockerIdsAmong(eq(VIEWER), anyCollection());
+    }
+
+    @Test
+    void toResponsesWithoutAViewerOrForTheOwnerDoesNotLookForBlocks() {
+        service.toResponses(albums(1), null);
+        service.toResponses(albums(1), OWNER_USER);
+
+        verifyNoInteractions(blockRepository);
     }
 }

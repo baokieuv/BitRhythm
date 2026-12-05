@@ -85,6 +85,7 @@ public class MinioStorageClient implements StorageClient {
                             .bucket(bucket)
                             .object(key)
                             .filename(target.toString())
+                            .overwrite(true)
                             .build());
         } catch (Exception e) {
             throw new ApiException(CoreErrorCode.INTERNAL_SERVER_ERROR, "Cannot download " + bucket + "/" + key);

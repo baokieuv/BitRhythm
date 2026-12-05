@@ -1,6 +1,7 @@
 package com.bit_rhythm.content_service.studio;
 
 import com.bit_rhythm.content_service.artist.Artist;
+import com.bit_rhythm.content_service.common.ContentStatus;
 import com.bit_rhythm.content_service.common.exception.ContentErrorCode;
 import com.bit_rhythm.content_service.common.exception.ContentException;
 import com.bit_rhythm.content_service.config.ContentProperties;
@@ -77,6 +78,7 @@ public class UploadService {
 
         track.setAudioKey(key);
         track.setAudioStatus(AudioStatus.PENDING_UPLOAD);
+        track.setStatus(ContentStatus.DRAFT);
         track.setAudioContentType(null);
         track.setAudioSizeBytes(null);
         track.setDurationSeconds(null);

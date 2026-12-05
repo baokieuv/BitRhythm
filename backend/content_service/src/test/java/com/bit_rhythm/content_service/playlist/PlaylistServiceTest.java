@@ -163,7 +163,7 @@ class PlaylistServiceTest {
     @Test
     void aStrangerSeesAPublicPlaylist() {
         stubPlaylist(OWNER, PlaylistVisibility.PUBLIC, 0);
-        when(blockRepository.existsByBlockerIdAndBlockedId(STRANGER, OWNER)).thenReturn(false);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER, STRANGER)).thenReturn(false);
 
         assertEquals(PLAYLIST_ID, service.get(PLAYLIST_ID, STRANGER).id());
     }
@@ -179,7 +179,7 @@ class PlaylistServiceTest {
     @Test
     void aPublicPlaylistOfSomebodyWhoBlockedTheViewerIsNotFound() {
         stubPlaylist(OWNER, PlaylistVisibility.PUBLIC, 0);
-        when(blockRepository.existsByBlockerIdAndBlockedId(STRANGER, OWNER)).thenReturn(true);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER, STRANGER)).thenReturn(true);
 
         assertCode(ContentErrorCode.PLAYLIST_NOT_FOUND, () -> service.get(PLAYLIST_ID, STRANGER));
     }
@@ -531,11 +531,11 @@ class PlaylistServiceTest {
     }
 
     @Test
-    void addingATrackOfAnArtistTheUserBlockedIsNotFound() {
+    void addingATrackOfAnArtistWhoBlockedTheUserIsNotFound() {
         stubPlaylist(OWNER, PlaylistVisibility.PRIVATE, 0);
         stubTrack(TRACK_ID, ContentStatus.PUBLISHED);
-        // PlaylistService asks existsByBlockerIdAndBlockedId(userId, artistOwnerUserId): the USER's block of the artist
-        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER, ARTIST_OWNER_USER)).thenReturn(true);
+        // PlaylistService asks existsByBlockerIdAndBlockedId(userId, artistOwnerUserId): the ARTIST's block of the user
+        when(blockRepository.existsByBlockerIdAndBlockedId(ARTIST_OWNER_USER, OWNER)).thenReturn(true);
 
         assertCode(ContentErrorCode.TRACK_NOT_FOUND, () -> service.addTrack(OWNER, PLAYLIST_ID, TRACK_ID));
         verify(playlistTrackRepository, never()).save(any());
@@ -718,5 +718,35 @@ class PlaylistServiceTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static ArgumentCaptor<List<Track>> listCaptor() {
         return (ArgumentCaptor) ArgumentCaptor.forClass(List.class);
+    }
+
+    // ------------------------------------------------------------------ block rules (the OWNER / ARTIST blocks the viewer)
+
+    @Test
+    void aViewerWhoBlockedThePlaylistOwnerStillSeesAPublicPlaylist() {
+        stubPlaylist(OWNER, PlaylistVisibility.PUBLIC, 0);
+        when(blockRepository.existsByBlockerIdAndBlockedId(STRANGER, OWNER)).thenReturn(true);   // the viewer's own block: irrelevant
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER, STRANGER)).thenReturn(false);
+
+        assertEquals(PLAYLIST_ID, service.get(PLAYLIST_ID, STRANGER).id());
+    }
+
+    @Test
+    void tracksOfAPublicPlaylistAreNotFoundForSomebodyTheOwnerBlocked() {
+        stubPlaylist(OWNER, PlaylistVisibility.PUBLIC, 1);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER, STRANGER)).thenReturn(true);
+
+        assertCode(ContentErrorCode.PLAYLIST_NOT_FOUND, () -> service.tracks(PLAYLIST_ID, STRANGER, null, 20));
+        verifyNoInteractions(jdbcTemplate);
+    }
+
+    @Test
+    void aUserWhoBlockedTheArtistCanStillAddTheirTrack() {
+        stubPlaylist(OWNER, PlaylistVisibility.PRIVATE, 0);
+        stubTrack(TRACK_ID, ContentStatus.PUBLISHED);
+        when(blockRepository.existsByBlockerIdAndBlockedId(OWNER, ARTIST_OWNER_USER)).thenReturn(true);   // the user's own block
+        when(blockRepository.existsByBlockerIdAndBlockedId(ARTIST_OWNER_USER, OWNER)).thenReturn(false);
+
+        assertDoesNotThrow(() -> service.addTrack(OWNER, PLAYLIST_ID, TRACK_ID));
     }
 }

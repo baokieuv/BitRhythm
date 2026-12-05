@@ -2,7 +2,8 @@ name: bitrhythm
 
 include:
   - docker-compose.common.yml
-  # - docker-compose.auth.yml
-  # - docker-compose.user.yml
+  - docker-compose.auth.yml
+  - docker-compose.user.yml
   - docker-compose.notification.yml
-  # - docker-compose.gateway.yml
+  - docker-compose.content.yml
+  - docker-compose.gateway.yml

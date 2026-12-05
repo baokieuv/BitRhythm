@@ -4,6 +4,7 @@ import com.bit_rhythm.content_service.album.Album;
 import com.bit_rhythm.content_service.album.AlbumRepository;
 import com.bit_rhythm.content_service.artist.Artist;
 import com.bit_rhythm.content_service.artist.ArtistRepository;
+import com.bit_rhythm.content_service.block.BlockRepository;
 import com.bit_rhythm.content_service.common.ContentStatus;
 import com.bit_rhythm.content_service.common.CursorPage;
 import com.bit_rhythm.content_service.search.dto.SearchHit;
@@ -44,13 +45,14 @@ class SearchServiceTest {
     @Mock TrackRepository trackRepository;
     @Mock AlbumRepository albumRepository;
     @Mock ArtistRepository artistRepository;
+    @Mock BlockRepository blockRepository;
     @Mock StorageClient storageClient;
 
     SearchService service;
 
     @BeforeEach
     void setUp() {
-        service = new SearchService(trackRepository, albumRepository, artistRepository, storageClient, TestData.properties());
+        service = new SearchService(trackRepository, albumRepository, artistRepository, blockRepository, storageClient, TestData.properties());
         when(storageClient.publicUrl(eq(TestData.COVER_BUCKET), anyString()))
                 .thenAnswer(inv -> "URL:" + inv.getArgument(1));
     }

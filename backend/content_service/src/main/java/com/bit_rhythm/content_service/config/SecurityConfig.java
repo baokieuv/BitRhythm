@@ -33,6 +33,7 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/health/**", "/error").permitAll()
+                        .requestMatchers("/prometheus/**").permitAll()
                         .requestMatchers("/internal/**").hasAuthority("TOKEN_SERVICE")
                         .requestMatchers("/api/contents/**").hasAuthority("TOKEN_ACCESS")
                         .anyRequest().denyAll())

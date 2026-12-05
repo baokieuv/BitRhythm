@@ -27,5 +27,10 @@ FROM playlist_tracks pt
 WHERE pt.playlist_id = :playlistId
   AND pt.position > :cursor
   AND (t.status = 'PUBLISHED' OR ar.owner_user_id = :viewerId)
+  AND NOT EXISTS (
+    SELECT 1
+    FROM user_blocks b
+    WHERE b.blocker_id = ar.owner_user_id AND b.blocked_id = :viewerId
+)
 ORDER BY pt.position ASC
     LIMIT :limit

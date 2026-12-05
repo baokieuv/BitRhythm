@@ -178,7 +178,9 @@ public class PlaylistService {
 
         // Track.artistId is artists.id; blocks are keyed by user id
         Long artistOwnerUserId = artistRepository.findById(track.getArtistId()).map(Artist::getOwnerUserId).orElse(null);
-        if (artistOwnerUserId != null && blockRepository.existsByBlockerIdAndBlockedId(userId, artistOwnerUserId)) {
+        // the artist blocked the user: the track does not exist for them (never the other way round)
+        if (artistOwnerUserId != null && !artistOwnerUserId.equals(userId)
+                && blockRepository.existsByBlockerIdAndBlockedId(artistOwnerUserId, userId)) {
             throw new ContentException(ContentErrorCode.TRACK_NOT_FOUND);
         }
 
@@ -272,7 +274,7 @@ public class PlaylistService {
     }
 
     /**
-     * Owner always sees the playlist (no block lookup needed). Anybody else needs PUBLIC and must not be blocked.
+     * Owner always sees the playlist (no block lookup needed). Anybody else needs PUBLIC and must not have been blocked BY the owner.
      * Cheap checks run first so the block query is only issued when it can matter.
      */
     private void assertVisible(Playlist playlist, Long viewerId) {
@@ -280,7 +282,7 @@ public class PlaylistService {
             return;
         }
         if (playlist.getVisibility() != PlaylistVisibility.PUBLIC
-                || (viewerId != null && blockRepository.existsByBlockerIdAndBlockedId(viewerId, playlist.getOwnerUserId()))) {
+                || (viewerId != null && blockRepository.existsByBlockerIdAndBlockedId(playlist.getOwnerUserId(), viewerId))) {
             throw new ContentException(ContentErrorCode.PLAYLIST_NOT_FOUND);
         }
     }
