@@ -247,7 +247,7 @@ public class PlaylistService {
         }
 
         if (!updates.isEmpty()) {
-            jdbcTemplate.batchUpdate(Constant.SqlPath.UPDATE_POSITION_SQL, updates.toArray(SqlParameterSource[]::new));
+            jdbcTemplate.batchUpdate(sqlLoader.load(Constant.SqlPath.UPDATE_POSITION_SQL), updates.toArray(SqlParameterSource[]::new));
         }
     }
 
